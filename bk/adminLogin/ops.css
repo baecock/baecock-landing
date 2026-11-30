@@ -32,3 +32,12 @@ th { color:var(--sub); font-weight:500; }
 .qr { display:block; width:200px; height:200px; margin:12px auto; background:#fff; border-radius:8px; }
 .secret { word-break:break-all; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
 .ttl { margin:6px 0 0; font-weight:600; }
+
+.chip.live { background:#d3f9d8; color:var(--ok); } .chip.soon { background:#d0ebff; color:#1864ab; }
+.notice-preview { max-width:320px; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:24px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+.notice-preview .pv-title { margin:0; font-size:18px; font-weight:700; line-height:1.5; }
+.notice-preview .pv-body { margin:8px 0 0; font-size:13px; line-height:1.5; color:var(--sub); white-space:pre-wrap; max-height:280px; overflow:auto; }
+.notice-preview .pv-row { display:flex; gap:10px; align-items:center; margin-top:24px; }
+.notice-preview .pv-row span { flex:1; text-align:center; font-size:13px; color:var(--sub); }
+.notice-preview .pv-row .pv-ok { background:var(--brand); color:#fff; border-radius:16px; padding:13px 0; font-size:16px; font-weight:700; }
+input[type=checkbox] { width:auto; }

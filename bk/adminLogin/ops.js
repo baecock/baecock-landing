@@ -172,7 +172,7 @@
 
   function renderApp(tab) {
     var content = el("div");
-    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"], ["clubs", "동호회"]].map(function (item) {
+    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"], ["clubs", "동호회"], ["notices", "공지"]].map(function (item) {
       return el("button", { type: "button", id: "tab-" + item[0], class: tab === item[0] ? "on" : "", text: item[1], onclick: function () { renderApp(item[0]); } });
     }));
     show([
@@ -185,6 +185,7 @@
     loadSummary();
     if (tab === "reports") renderReports(content, "pending");
     else if (tab === "clubs") renderClubs(content);
+    else if (tab === "notices") renderNotices(content);
     else renderMembers(content);
   }
 
@@ -200,6 +201,232 @@
     [["가입자", s.members], ["최근 7일 가입", s.new_members_7d], ["동호회", s.clubs], ["대기 신고", s.pending_reports]].forEach(function (item) {
       holder.appendChild(el("div", { class: "card stat" }, [el("b", { text: String(item[1]) }), el("span", { text: item[0] })]));
     });
+  }
+
+  // ---- 회원 정지·해제 패널(가입자 목록과 신고 상세에서 같이 쓴다)
+  function suspensionPanel(memberId, memberName, suspension, onDone) {
+    var box = el("div", { class: "card", style: "margin-top:10px" });
+    box.appendChild(el("b", { text: memberName + " 계정 정지" }));
+    var feedback = el("div");
+    if (suspension) {
+      var until = suspension.kind === "permanent" ? "영구 정지 중" : formatDate(suspension.until) + "까지 일시 정지 중";
+      box.appendChild(el("p", { class: "sub", text: until + " · 사유: " + suspension.reason }));
+      var lift = el("button", { type: "button", class: "ghost", text: "정지 해제", onclick: async function () {
+        if (!window.confirm(memberName + " 님의 정지를 해제할까요?")) return;
+        lift.disabled = true;
+        var r = await sb.rpc("admin_lift_suspension", { p_member_id: memberId });
+        if (r.error) { feedback.textContent = ""; feedback.appendChild(message(friendly(r.error))); lift.disabled = false; return; }
+        onDone();
+      } });
+      box.appendChild(el("div", { class: "row" }, [lift]));
+      box.appendChild(feedback);
+      return box;
+    }
+    var kind = el("select", {}, [el("option", { value: "temporary", text: "일시 정지" }), el("option", { value: "permanent", text: "영구 정지" })]);
+    var days = el("input", { type: "number", min: "1", max: "365", value: "7" });
+    var daysLabel = el("label", { text: "정지 기간(일)" });
+    var reason = el("textarea", { maxlength: "500", placeholder: "정지 사유(정지된 회원 화면에 그대로 보여요)" });
+    kind.addEventListener("change", function () {
+      var temp = kind.value === "temporary";
+      days.style.display = temp ? "" : "none"; daysLabel.style.display = temp ? "" : "none";
+    });
+    var go = el("button", { type: "button", class: "danger", text: "정지", onclick: async function () {
+      if (!reason.value.trim()) { feedback.textContent = ""; feedback.appendChild(message("정지 사유를 입력해 주세요.")); return; }
+      if (!window.confirm(memberName + " 님을 정지할까요?\n" + (kind.value === "permanent" ? "영구 정지" : days.value + "일 정지") + "\n사유: " + reason.value.trim())) return;
+      go.disabled = true;
+      var r = await sb.rpc("admin_suspend_member", { p_member_id: memberId, p_kind: kind.value, p_days: kind.value === "temporary" ? Number(days.value) : null, p_reason: reason.value });
+      if (r.error) { feedback.textContent = ""; feedback.appendChild(message(friendly(r.error))); go.disabled = false; return; }
+      onDone();
+    } });
+    [el("label", { text: "종류" }), kind, daysLabel, days, el("label", { text: "사유" }), reason, feedback, el("div", { class: "row", style: "margin-top:12px" }, [go])].forEach(function (n) { box.appendChild(n); });
+    return box;
+  }
+
+  // ---- 공지(앱을 실행할 때 가운데 창으로 보이는 점검 안내 등, 2026-11-30)
+  // 서버 함수 admin_get_app_notices / admin_save_app_notice / admin_end_app_notice를 쓴다. 삭제는 없고 "종료"만 있다.
+  // 날짜는 모두 한국 시간(+09:00)으로 입력·표시한다. 앱의 창 모양은 알림 12e(Figma 345:6392)와 같게 아래 미리보기에 보인다.
+  var NOTICE_PRESETS = [
+    { key: "planned", label: "정기 점검 안내 (미리 알림)", title: "서버 점검 안내",
+      body: "{when}, 더 안정적인 서비스를 위해 서버 점검을 진행해요.\n\n점검 중에는 로그인, 동호회 게시판, 경기·레슨 신청과 회비·정산 조회가 잠시 제한돼요.\n\n진행 중인 글이나 레슨 일지는 점검 전에 저장해 주세요. 저장한 기록은 점검 후에도 그대로 확인할 수 있어요.\n\n예정된 경기와 수업 정보는 미리 확인해 주세요. 점검 시간은 작업 상황에 따라 조금 달라질 수 있어요." },
+    { key: "urgent", label: "긴급 점검 안내", title: "긴급 서버 점검 안내",
+      body: "{when} 서비스 안정화를 위해 긴급 점검을 진행해요.\n\n점검 중에는 앱을 사용할 수 없어요. 불편을 드려 죄송해요.\n\n점검이 끝나면 앱을 다시 실행해 주세요." },
+    { key: "extend", label: "점검 연장 안내", title: "점검이 길어지고 있어요",
+      body: "서버 점검이 예정보다 길어지고 있어요. {until}까지 마칠 예정이에요.\n\n점검이 끝나면 앱을 다시 실행해 주세요. 기다려 주셔서 감사해요." },
+    { key: "done", label: "점검 완료 안내", title: "점검이 끝났어요",
+      body: "서버 점검이 끝나 서비스를 다시 정상적으로 쓸 수 있어요.\n\n점검 중 이용하지 못해 불편을 드려 죄송해요. 앱이 이상하면 앱을 완전히 종료한 뒤 다시 실행해 주세요." },
+    { key: "update", label: "새 버전 업데이트 안내", title: "새 버전이 나왔어요",
+      body: "더 편하고 안정적인 새 버전이 나왔어요. 앱스토어(구글 플레이)에서 업데이트해 주세요." },
+  ];
+  var WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+  // 한국 시간 "YYYY-MM-DDTHH:mm"(입력칸 형식) <-> ISO. 보는 사람의 기기 시간대와 상관없이 +09:00로 해석한다.
+  function kstInput(value) {
+    var d = value ? new Date(value) : null;
+    if (!d || isNaN(d)) return "";
+    var parts = {};
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(d).forEach(function (p) { parts[p.type] = p.value; });
+    return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
+  }
+  function kstIso(input) {
+    if (!input) return null;
+    var d = new Date(input + ":00+09:00");
+    return isNaN(d) ? null : d.toISOString();
+  }
+  function kstLabel(value) { var s = kstInput(value); return s ? s.slice(0, 4) + "." + s.slice(5, 7) + "." + s.slice(8, 10) + " " + s.slice(11) : "-"; }
+  function kstOffsetInput(hoursFromNow, hour, minute) {
+    // 지금 한국 날짜 기준으로 "n일 뒤 HH:mm"을 입력칸 형식으로 만든다(점검 시각 기본값용).
+    var base = new Date(Date.now() + hoursFromNow * 3600000);
+    var s = kstInput(base.toISOString());
+    return s.slice(0, 11) + String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+  }
+  function clockWord(h, m, omitPeriod) {
+    var period = h < 6 ? "새벽" : h < 12 ? "오전" : h < 18 ? "오후" : h < 21 ? "저녁" : "밤";
+    var hh = h % 12 === 0 ? 12 : h % 12;
+    return (omitPeriod ? "" : period + " ") + hh + "시" + (m ? " " + m + "분" : "");
+  }
+  function periodOf(h) { return h < 6 ? 0 : h < 12 ? 1 : h < 18 ? 2 : h < 21 ? 3 : 4; }
+  function dayWord(input) {
+    var y = Number(input.slice(0, 4)), mo = Number(input.slice(5, 7)), d = Number(input.slice(8, 10));
+    return mo + "월 " + d + "일(" + WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()] + ")";
+  }
+  // "12월 5일(금) 새벽 3시 ~ 4시" 같은 문장 조각. 종료가 없으면 시작만.
+  function whenWords(start, end) {
+    if (!start) return "점검 시각";
+    var sh = Number(start.slice(11, 13)), sm = Number(start.slice(14, 16));
+    var text = dayWord(start) + " " + clockWord(sh, sm, false);
+    if (!end) return text;
+    var eh = Number(end.slice(11, 13)), em = Number(end.slice(14, 16));
+    if (end.slice(0, 10) === start.slice(0, 10)) return text + " ~ " + clockWord(eh, em, periodOf(sh) === periodOf(eh));
+    return text + " ~ " + dayWord(end) + " " + clockWord(eh, em, false);
+  }
+  function noticeStatus(n) {
+    var now = Date.now();
+    if (n.ends_at && new Date(n.ends_at).getTime() <= now) return ["ended", "종료"];
+    if (new Date(n.starts_at).getTime() > now) return ["soon", "예정"];
+    return ["live", "표시 중"];
+  }
+
+  async function renderNotices(content) {
+    content.textContent = "";
+    var editing = null;
+
+    // 1) 점검 안내 도우미
+    var preset = el("select", {}, NOTICE_PRESETS.map(function (p) { return el("option", { value: p.key, text: p.label }); }));
+    var mStart = el("input", { type: "datetime-local", value: kstOffsetInput(24, 3, 0) });
+    var mEnd = el("input", { type: "datetime-local", value: kstOffsetInput(24, 4, 0) });
+    var helper = el("div", { class: "card" }, [
+      el("h2", { text: "점검 안내 도우미" }),
+      el("p", { class: "sub", text: "예시 문구를 고르고 점검 시각을 넣으면 아래 입력칸이 채워져요. 채운 뒤 문구를 고쳐서 등록하세요. (한국 시간)" }),
+      el("label", { text: "예시 문구" }), preset,
+      el("div", { class: "row" }, [
+        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "점검 시작" }), mStart]),
+        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "점검 종료" }), mEnd]),
+      ]),
+      el("div", { class: "row", style: "margin-top:12px" }, [el("button", { type: "button", class: "ghost", text: "문구 채우기", onclick: fillFromPreset })]),
+    ]);
+
+    // 2) 등록·수정 입력
+    var title = el("input", { type: "text", maxlength: "60", placeholder: "예: 서버 점검 안내 (60자 이내)" });
+    var body = el("textarea", { maxlength: "2000", rows: "9", placeholder: "앱을 열었을 때 창에 보일 내용 (2,000자 이내, 줄바꿈 가능)" });
+    var starts = el("input", { type: "datetime-local" });
+    var ends = el("input", { type: "datetime-local" });
+    var guests = el("input", { type: "checkbox", id: "notice-guests" });
+    var feedback = el("div");
+    var formTitle = el("h2", { text: "공지 등록" });
+    var save = el("button", { type: "button", text: "등록", onclick: submit });
+    var cancel = el("button", { type: "button", class: "ghost", text: "수정 취소", style: "display:none", onclick: function () { loadForm(null); } });
+    var pvTitle = el("p", { class: "pv-title" });
+    var pvBody = el("p", { class: "pv-body" });
+    var preview = el("div", { class: "notice-preview" }, [pvTitle, pvBody, el("div", { class: "pv-row" }, [el("span", { text: "다시 보지 않기" }), el("span", { class: "pv-ok", text: "확인" })])]);
+    var form = el("div", { class: "card" }, [
+      formTitle,
+      el("label", { text: "제목" }), title,
+      el("label", { text: "내용" }), body,
+      el("div", { class: "row" }, [
+        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 시작 (비우면 지금부터)" }), starts]),
+        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 종료 (비우면 계속 표시)" }), ends]),
+      ]),
+      el("div", { class: "row", style: "margin-top:12px" }, [guests, el("label", { for: "notice-guests", style: "margin:0;color:inherit", text: "로그인하지 않은 사용자에게도 보이기" })]),
+      el("p", { class: "sub", text: "앱을 새로 실행할 때 한 번 보여요. 사용자가 '다시 보지 않기'를 누르면 그 공지는 그 기기에서 다시 안 보여요." }),
+      el("label", { text: "앱에서 보이는 모습 (미리보기)" }), preview,
+      feedback,
+      el("div", { class: "row", style: "margin-top:12px" }, [save, cancel]),
+    ]);
+    var list = el("div");
+    content.appendChild(helper); content.appendChild(form); content.appendChild(list);
+
+    function syncPreview() {
+      pvTitle.textContent = title.value || "제목이 여기에 보여요";
+      pvBody.textContent = body.value || "내용이 여기에 보여요";
+    }
+    title.addEventListener("input", syncPreview); body.addEventListener("input", syncPreview);
+
+    function fillFromPreset() {
+      var p = NOTICE_PRESETS.filter(function (x) { return x.key === preset.value; })[0];
+      var when = whenWords(mStart.value, mEnd.value);
+      var until = mEnd.value ? whenWords(mEnd.value, "") : "점검 종료 시각";
+      loadForm(null);
+      title.value = p.title;
+      body.value = p.body.replace("{when}", when).replace("{until}", until);
+      starts.value = "";
+      ends.value = p.key === "done" ? kstOffsetInput(24, new Date().getHours(), 0) : p.key === "update" ? "" : mEnd.value;
+      syncPreview();
+      feedback.textContent = "";
+      feedback.appendChild(message("예시 문구를 채웠어요. 내용을 확인하고 고친 뒤 '등록'을 눌러 주세요.", true));
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function loadForm(n) {
+      editing = n;
+      title.value = n ? n.title : ""; body.value = n ? n.body : "";
+      starts.value = n ? kstInput(n.starts_at) : ""; ends.value = n && n.ends_at ? kstInput(n.ends_at) : "";
+      guests.checked = !!(n && n.show_to_guests);
+      formTitle.textContent = n ? "공지 수정" : "공지 등록";
+      save.textContent = n ? "수정 저장" : "등록";
+      cancel.style.display = n ? "" : "none";
+      feedback.textContent = "";
+      syncPreview();
+    }
+    async function submit() {
+      feedback.textContent = "";
+      var t = title.value.trim(), b = body.value.trim();
+      if (!t || !b) { feedback.appendChild(message("제목과 내용을 입력해 주세요.")); return; }
+      var s = kstIso(starts.value), e = kstIso(ends.value);
+      if (e && new Date(e).getTime() <= (s ? new Date(s).getTime() : Date.now())) { feedback.appendChild(message("표시 종료는 표시 시작보다 뒤여야 해요.")); return; }
+      var summary = "제목: " + t + "\n표시: " + (s ? kstLabel(s) : "지금부터") + " ~ " + (e ? kstLabel(e) : "계속") + "\n비로그인 표시: " + (guests.checked ? "예" : "아니요");
+      if (!window.confirm((editing ? "이 내용으로 수정할까요?\n\n" : "이 공지를 등록할까요?\n\n") + summary)) return;
+      save.disabled = true;
+      var r = await sb.rpc("admin_save_app_notice", { p_id: editing ? editing.id : null, p_title: t, p_body: b, p_starts_at: s, p_ends_at: e, p_show_to_guests: guests.checked });
+      save.disabled = false;
+      if (r.error) { feedback.appendChild(message(friendly(r.error))); return; }
+      renderNotices(content);
+    }
+
+    // 3) 등록된 공지
+    list.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
+    var result = await sb.rpc("admin_get_app_notices", { p_limit: 100 });
+    list.textContent = "";
+    if (result.error) { list.appendChild(message(friendly(result.error))); return; }
+    var items = result.data || [];
+    var card = el("div", { class: "card" }, [el("h2", { text: "등록된 공지" })]);
+    if (!items.length) card.appendChild(el("p", { class: "sub", text: "등록된 공지가 없어요." }));
+    items.forEach(function (n) {
+      var st = noticeStatus(n);
+      var endBtn = st[0] === "ended" ? null : el("button", { type: "button", class: "danger", text: "종료", onclick: async function () {
+        if (!window.confirm("'" + n.title + "' 공지를 지금 종료할까요?\n앱에서 더 이상 보이지 않아요.")) return;
+        endBtn.disabled = true;
+        var r = await sb.rpc("admin_end_app_notice", { p_id: n.id });
+        if (r.error) { endBtn.disabled = false; list.insertBefore(message(friendly(r.error)), list.firstChild); return; }
+        renderNotices(content);
+      } });
+      card.appendChild(el("div", { style: "border-top:1px solid var(--line);padding:12px 0" }, [
+        el("div", { class: "row" }, [el("span", { class: "chip " + st[0], text: st[1] }), el("b", { text: n.title }), n.show_to_guests ? el("span", { class: "chip", text: "비로그인 포함" }) : null]),
+        el("p", { class: "sub", style: "margin:4px 0", text: kstLabel(n.starts_at) + " ~ " + (n.ends_at ? kstLabel(n.ends_at) : "계속") }),
+        el("pre", { text: n.body }),
+        el("div", { class: "row" }, [el("button", { type: "button", class: "ghost", text: "수정", onclick: function () { loadForm(n); form.scrollIntoView({ behavior: "smooth", block: "start" }); } }), endBtn]),
+      ]));
+    });
+    list.appendChild(card);
   }
 
   // ---- 신고
@@ -256,23 +483,33 @@
     var decision = el("select", {}, options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
     var reply = el("textarea", { maxlength: "1000", placeholder: "신고자에게 보일 답변. 예: 신고하신 내용을 확인해 해당 게시글을 숨김 처리했어요." });
     var note = el("textarea", { maxlength: "2000", placeholder: "처리 메모(내부용, 신고자에게 안 보여요)" });
+    var authorMsg = el("textarea", { maxlength: "200", placeholder: "예: 다른 회원을 향한 표현이 반복되어 숨김 처리했어요. (알림에 글 미리보기·사유와 함께 덧붙어요)" });
+    var authorBox = el("div", {}, [el("label", { text: "작성자에게 보낼 안내(선택, '콘텐츠 숨기기'일 때만 전달돼요)" }), authorMsg]);
+    var syncAuthorBox = function () { authorBox.style.display = decision.value === "hide" ? "" : "none"; };
+    decision.addEventListener("change", syncAuthorBox);
+    syncAuthorBox();
     var feedback = el("div");
     var submit = el("button", { type: "button", text: "처리", onclick: async function () {
       if (!window.confirm("이대로 처리할까요?")) return;
       submit.disabled = true;
       feedback.textContent = "";
-      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision.value, p_note: note.value, p_reply: reply.value });
+      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision.value, p_note: note.value, p_reply: reply.value, p_author_message: decision.value === "hide" ? authorMsg.value : "" });
       if (done.error) { feedback.appendChild(message(friendly(done.error))); submit.disabled = false; return; }
       renderReports(content, status);
       loadSummary();
     } });
     box.appendChild(el("div", {}, [
+      report.target_member_id ? el("div", {}, [
+        el("p", { class: "sub", text: "신고된 회원: " + (report.target_member_name || "(알 수 없음)") + (report.target_suspended ? " · 정지 중(해제는 가입자 탭에서)" : "") }),
+        report.target_suspended ? null : suspensionPanel(report.target_member_id, report.target_member_name || "회원", null, function () { renderReports(content, status); loadSummary(); }),
+      ]) : null,
       el("label", { text: "신고 당시 내용" }),
       el("pre", { text: evidence.text || "보관된 본문이 없어요. 대상 정보와 신고 내용을 확인해 주세요." }),
       images.length ? el("p", { class: "sub", text: "첨부 사진 " + images.length + "장 (경로만 보관: 사진은 Supabase Storage에서 확인)" }) : null,
       el("p", { class: "sub", text: "대상 ID " + report.target_id + " · 접수 번호 " + report.id }),
       el("label", { text: "처리" }), decision,
       el("label", { text: "신고자 답변(신고자의 \"내 신고 내역\"에 보여요)" }), reply,
+      authorBox,
       el("label", { text: "메모(내부용)" }), note,
       feedback,
       el("div", { class: "row", style: "margin-top:12px" }, [submit]),
@@ -291,7 +528,9 @@
     search.addEventListener("keydown", function (event) { if (event.key === "Enter") go.click(); });
     content.textContent = "";
     content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [el("h2", { text: cfg.title, style: "margin:0" }), search, go]));
+    var panelHolder = el("div");
     content.appendChild(el("div", { class: "card" }, [table]));
+    content.appendChild(panelHolder);
     content.appendChild(el("div", { class: "row" }, [prev, pageText, next]));
     content.appendChild(el("p", { class: "sub", text: cfg.note }));
 
@@ -302,9 +541,14 @@
       table.textContent = "";
       if (result.error) { table.appendChild(message(friendly(result.error))); return; }
       var total = result.data.total, items = result.data.items;
-      var head = el("tr", {}, cfg.columns.map(function (t) { return el("th", { text: t }); }));
+      panelHolder.textContent = "";
+      var columns = cfg.action ? cfg.columns.concat([""]) : cfg.columns;
+      var head = el("tr", {}, columns.map(function (t) { return el("th", { text: t }); }));
+      var showPanel = function (node) { panelHolder.textContent = ""; panelHolder.appendChild(node); node.scrollIntoView({ block: "nearest" }); };
       var rows = items.map(function (item) {
-        return el("tr", {}, cfg.row(item).map(function (t) { return el("td", { text: t }); }));
+        var cells = cfg.row(item).map(function (t) { return el("td", { text: t }); });
+        if (cfg.action) cells.push(el("td", {}, [cfg.action(item, showPanel, load)]));
+        return el("tr", {}, cells);
       });
       table.appendChild(el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)]));
       if (!items.length) table.appendChild(el("p", { class: "sub", text: "해당하는 " + cfg.noun + "이(가) 없어요." }));
@@ -320,10 +564,16 @@
     renderPagedList(content, {
       title: "가입자", rpc: "admin_list_members", placeholder: "이름·닉네임 검색", noun: "가입자", unit: "명",
       note: "개인정보 보호를 위해 연락처·생년월일은 표시하지 않아요.",
-      columns: ["이름", "닉네임", "가입일", "로그인", "동호회", "최근 접속"],
+      columns: ["이름", "닉네임", "가입일", "로그인", "동호회", "최근 접속", "상태"],
       row: function (m) {
         var providers = String(m.provider || "").split(",").filter(Boolean).map(function (p) { return PROVIDERS[p] || p; }).join(", ");
-        return [m.name, m.nickname || "-", formatDate(m.created_at), providers || "-", String(m.club_count), formatDate(m.last_visit_at)];
+        var state = !m.suspension ? "정상" : (m.suspension.kind === "permanent" ? "영구 정지" : "정지 ~" + formatDate(m.suspension.until).slice(0, 10));
+        return [m.name, m.nickname || "-", formatDate(m.created_at), providers || "-", String(m.club_count), formatDate(m.last_visit_at), state];
+      },
+      action: function (m, showPanel, reload) {
+        return el("button", { type: "button", class: "ghost", text: m.suspension ? "해제" : "정지", onclick: function () {
+          showPanel(suspensionPanel(m.id, m.name, m.suspension, function () { loadSummary(); reload(); }));
+        } });
       },
     });
   }
