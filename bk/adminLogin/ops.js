@@ -172,7 +172,7 @@
 
   function renderApp(tab) {
     var content = el("div");
-    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"]].map(function (item) {
+    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"], ["clubs", "동호회"]].map(function (item) {
       return el("button", { type: "button", id: "tab-" + item[0], class: tab === item[0] ? "on" : "", text: item[1], onclick: function () { renderApp(item[0]); } });
     }));
     show([
@@ -184,6 +184,7 @@
     ]);
     loadSummary();
     if (tab === "reports") renderReports(content, "pending");
+    else if (tab === "clubs") renderClubs(content);
     else renderMembers(content);
   }
 
@@ -232,8 +233,10 @@
     return el("div", { class: "card" }, [
       head,
       el("p", { class: "sub", text: "신고자 " + (report.reporter_nickname || "(탈퇴·알 수 없음)") + " · 접수 " + formatDate(report.created_at) + (report.reviewed_at ? " · 처리 " + formatDate(report.reviewed_at) : "") }),
+      report.title ? el("p", { class: "ttl", text: report.title }) : null,
       report.detail ? el("pre", { text: report.detail }) : el("p", { class: "sub", text: "신고 내용 없음" }),
-      report.review_note ? el("p", { class: "sub", text: "처리 메모: " + report.review_note }) : null,
+      report.reply ? el("p", { class: "sub", text: "신고자 답변: " + report.reply }) : null,
+      report.review_note ? el("p", { class: "sub", text: "처리 메모(내부용): " + report.review_note }) : null,
       el("div", { class: "row" }, [open]),
       detailBox,
     ]);
@@ -251,13 +254,14 @@
     if (isContent) options.push(["hide", "콘텐츠 숨기기(모두에게)"], ["restore", "숨김 해제"]);
     options.push(["resolve", "조치 완료로 기록"], ["dismiss", "문제없음으로 종료"]);
     var decision = el("select", {}, options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    var note = el("textarea", { maxlength: "2000", placeholder: "처리 메모(내부용)" });
+    var reply = el("textarea", { maxlength: "1000", placeholder: "신고자에게 보일 답변. 예: 신고하신 내용을 확인해 해당 게시글을 숨김 처리했어요." });
+    var note = el("textarea", { maxlength: "2000", placeholder: "처리 메모(내부용, 신고자에게 안 보여요)" });
     var feedback = el("div");
     var submit = el("button", { type: "button", text: "처리", onclick: async function () {
       if (!window.confirm("이대로 처리할까요?")) return;
       submit.disabled = true;
       feedback.textContent = "";
-      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision.value, p_note: note.value });
+      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision.value, p_note: note.value, p_reply: reply.value });
       if (done.error) { feedback.appendChild(message(friendly(done.error))); submit.disabled = false; return; }
       renderReports(content, status);
       loadSummary();
@@ -268,16 +272,17 @@
       images.length ? el("p", { class: "sub", text: "첨부 사진 " + images.length + "장 (경로만 보관: 사진은 Supabase Storage에서 확인)" }) : null,
       el("p", { class: "sub", text: "대상 ID " + report.target_id + " · 접수 번호 " + report.id }),
       el("label", { text: "처리" }), decision,
-      el("label", { text: "메모" }), note,
+      el("label", { text: "신고자 답변(신고자의 \"내 신고 내역\"에 보여요)" }), reply,
+      el("label", { text: "메모(내부용)" }), note,
       feedback,
       el("div", { class: "row", style: "margin-top:12px" }, [submit]),
     ]));
   }
 
-  // ---- 가입자
-  function renderMembers(content) {
+  // ---- 목록(가입자·동호회 공통): 검색 + 표 + 이전/다음
+  function renderPagedList(content, cfg) {
     var state = { query: "", offset: 0 };
-    var search = el("input", { type: "search", placeholder: "닉네임 검색", maxlength: "20" });
+    var search = el("input", { type: "search", placeholder: cfg.placeholder, maxlength: "20" });
     var table = el("div");
     var prev = el("button", { type: "button", class: "ghost", text: "이전", onclick: function () { state.offset = Math.max(0, state.offset - PAGE_SIZE); load(); } });
     var next = el("button", { type: "button", class: "ghost", text: "다음", onclick: function () { state.offset += PAGE_SIZE; load(); } });
@@ -285,31 +290,54 @@
     var go = el("button", { type: "button", text: "검색", onclick: function () { state.query = search.value; state.offset = 0; load(); } });
     search.addEventListener("keydown", function (event) { if (event.key === "Enter") go.click(); });
     content.textContent = "";
-    content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [el("h2", { text: "가입자", style: "margin:0" }), search, go]));
+    content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [el("h2", { text: cfg.title, style: "margin:0" }), search, go]));
     content.appendChild(el("div", { class: "card" }, [table]));
     content.appendChild(el("div", { class: "row" }, [prev, pageText, next]));
-    content.appendChild(el("p", { class: "sub", text: "개인정보 보호를 위해 연락처·생년월일·실명은 표시하지 않아요." }));
+    content.appendChild(el("p", { class: "sub", text: cfg.note }));
 
     async function load() {
       table.textContent = "";
       table.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
-      var result = await sb.rpc("admin_list_members", { p_query: state.query, p_limit: PAGE_SIZE, p_offset: state.offset });
+      var result = await sb.rpc(cfg.rpc, { p_query: state.query, p_limit: PAGE_SIZE, p_offset: state.offset });
       table.textContent = "";
       if (result.error) { table.appendChild(message(friendly(result.error))); return; }
       var total = result.data.total, items = result.data.items;
-      var head = el("tr", {}, ["닉네임", "가입일", "로그인", "동호회", "최근 접속"].map(function (t) { return el("th", { text: t }); }));
-      var rows = items.map(function (m) {
-        var providers = String(m.provider || "").split(",").filter(Boolean).map(function (p) { return PROVIDERS[p] || p; }).join(", ");
-        return el("tr", {}, [m.nickname, formatDate(m.created_at), providers || "-", String(m.club_count), formatDate(m.last_visit_at)].map(function (t) { return el("td", { text: t }); }));
+      var head = el("tr", {}, cfg.columns.map(function (t) { return el("th", { text: t }); }));
+      var rows = items.map(function (item) {
+        return el("tr", {}, cfg.row(item).map(function (t) { return el("td", { text: t }); }));
       });
       table.appendChild(el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)]));
-      if (!items.length) table.appendChild(el("p", { class: "sub", text: "해당하는 가입자가 없어요." }));
+      if (!items.length) table.appendChild(el("p", { class: "sub", text: "해당하는 " + cfg.noun + "이(가) 없어요." }));
       var from = total ? state.offset + 1 : 0;
-      pageText.textContent = from + "–" + (state.offset + items.length) + " / 전체 " + total + "명";
+      pageText.textContent = from + "–" + (state.offset + items.length) + " / 전체 " + total + cfg.unit;
       prev.disabled = state.offset === 0;
       next.disabled = state.offset + items.length >= total;
     }
     load();
+  }
+
+  function renderMembers(content) {
+    renderPagedList(content, {
+      title: "가입자", rpc: "admin_list_members", placeholder: "이름·닉네임 검색", noun: "가입자", unit: "명",
+      note: "개인정보 보호를 위해 연락처·생년월일은 표시하지 않아요.",
+      columns: ["이름", "닉네임", "가입일", "로그인", "동호회", "최근 접속"],
+      row: function (m) {
+        var providers = String(m.provider || "").split(",").filter(Boolean).map(function (p) { return PROVIDERS[p] || p; }).join(", ");
+        return [m.name, m.nickname || "-", formatDate(m.created_at), providers || "-", String(m.club_count), formatDate(m.last_visit_at)];
+      },
+    });
+  }
+
+  function renderClubs(content) {
+    renderPagedList(content, {
+      title: "동호회", rpc: "admin_list_clubs", placeholder: "동호회 이름 검색", noun: "동호회", unit: "개",
+      note: "최근 활동은 회원의 마지막 방문과 마지막 게시글 중 늦은 시각이에요.",
+      columns: ["이름", "지역", "회장", "회원", "공개", "가입 승인", "최근 활동", "생성일"],
+      row: function (c) {
+        return [c.name, c.region || "-", c.president || "-", String(c.member_count), c.is_public ? "공개" : "비공개",
+          c.join_approval_required ? "필요" : "자동", formatDate(c.last_activity_at), formatDate(c.created_at)];
+      },
+    });
   }
 
   // ---- 시작: 이미 로그인된 탭이면 2단계 인증 상태부터 확인한다.

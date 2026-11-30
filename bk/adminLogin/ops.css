@@ -5,7 +5,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 -apple-s
 main { max-width:960px; margin:0 auto; padding:24px 16px 64px; }
 h1 { font-size:20px; margin:0; } h2 { font-size:17px; margin:0 0 12px; }
 .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:12px; }
+.card { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:12px; }
 .login { max-width:360px; margin:12vh auto 0; }
 label { display:block; font-size:13px; color:var(--sub); margin:12px 0 4px; }
 input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); font:inherit; }
@@ -31,3 +31,4 @@ th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); 
 th { color:var(--sub); font-weight:500; }
 .qr { display:block; width:200px; height:200px; margin:12px auto; background:#fff; border-radius:8px; }
 .secret { word-break:break-all; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+.ttl { margin:6px 0 0; font-weight:600; }
