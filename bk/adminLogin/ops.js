@@ -26,7 +26,7 @@
   var idleTimer = null;
 
   var REASONS = { spam: "스팸·홍보", harassment: "괴롭힘·욕설", sexual: "음란물", violence: "폭력", privacy: "개인정보 노출", fraud: "사기", other: "기타" };
-  var TARGETS = { post: "게시글", postComment: "게시글 댓글", sessionComment: "경기방 댓글", member: "회원", clubMember: "미가입 회원", club: "동호회" };
+  var TARGETS = { post: "게시글", postComment: "게시글 댓글", sessionComment: "경기방 댓글", member: "회원", clubMember: "미가입 회원", club: "동호회", matchSession: "경기·매치룸" };
   var STATUSES = { pending: "대기", resolved: "처리 완료", dismissed: "문제없음" };
   var PROVIDERS = { kakao: "카카오", google: "구글", apple: "애플", email: "이메일" };
   var CONTENT_TYPES = ["post", "postComment", "sessionComment"];
@@ -172,7 +172,7 @@
 
   function renderApp(tab) {
     var content = el("div");
-    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"], ["clubs", "동호회"], ["notices", "공지"]].map(function (item) {
+    var tabs = el("div", { class: "tabs" }, [["reports", "신고"], ["members", "가입자"], ["clubs", "동호회"], ["notices", "공지"], ["server", "서버"]].map(function (item) {
       return el("button", { type: "button", id: "tab-" + item[0], class: tab === item[0] ? "on" : "", text: item[1], onclick: function () { renderApp(item[0]); } });
     }));
     show([
@@ -186,6 +186,7 @@
     if (tab === "reports") renderReports(content, "pending");
     else if (tab === "clubs") renderClubs(content);
     else if (tab === "notices") renderNotices(content);
+    else if (tab === "server") renderServer(content);
     else renderMembers(content);
   }
 
@@ -195,6 +196,10 @@
     if (!holder) return;
     if (result.error) { holder.appendChild(message(friendly(result.error))); return; }
     var s = result.data;
+    sb.rpc("admin_get_server_status").then(function (r) { // 한도 80%가 넘으면 서버 탭에 경고를 단다.
+      var serverTab = document.getElementById("tab-server");
+      if (serverTab && !r.error && r.data && worstUsage(r.data) >= 80) serverTab.textContent = "서버 ⚠";
+    });
     var reportsTab = document.getElementById("tab-reports");
     if (reportsTab && s.pending_reports > 0) reportsTab.textContent = "신고 (" + s.pending_reports + ")"; // 알림 메일이 없으니 대기 건수를 탭에 보인다.
     holder.className = "stats";
@@ -429,6 +434,189 @@
     list.appendChild(card);
   }
 
+
+
+  // ---- 무료 한도 (Free 플랜, 2026-12-01 조사). 요금제를 바꾸면 이 숫자만 고치면 된다.
+  // 서버 안에서 셀 수 있는 것만 여기서 보여 준다. 전송량·Edge Function 호출·실시간은 대시보드 Usage에서 확인한다.
+  var MB = 1024 * 1024, GB = 1024 * MB;
+  var LIMITS = [
+    { key: "db", label: "DB 용량", limit: 500 * MB, unit: "bytes", used: function (st) { return Number(st.db_bytes); }, hist: "db_bytes" },
+    { key: "storage", label: "사진 저장소", limit: 1 * GB, unit: "bytes", used: function (st) { return (st.storage || []).reduce(function (a, b) { return a + Number(b.bytes); }, 0); }, hist: "storage_bytes" },
+    { key: "mau", label: "활성 사용자 (최근 30일)", limit: 50000, unit: "count", used: function (st) { return Number(st.mau_30d); }, hist: "mau_30d" },
+  ];
+  var DASHBOARD_USAGE_URL = "https://supabase.com/dashboard/org/oqsjyblpsotdptaqorxw/usage";
+  function usageLevel(percent) { return percent >= 95 ? "bad" : percent >= 80 ? "warn" : "ok"; }
+  function formatUsage(item, value) { return item.unit === "bytes" ? formatBytes(value) : value.toLocaleString("ko-KR") + "명"; }
+  // 기록이 3일 넘게 쌓였으면 하루 평균 증가량으로 한도까지 남은 날을 어림한다. 늘지 않으면 null.
+  function trendText(item, history, used) {
+    var points = (history || []).filter(function (h) { return h[item.hist] != null; });
+    if (points.length < 3) return "추세: 기록을 쌓는 중이에요 (" + points.length + "일치)";
+    var first = points[0], last = points[points.length - 1];
+    var days = Math.max(1, (new Date(last.day) - new Date(first.day)) / 86400000);
+    var perDay = (Number(last[item.hist]) - Number(first[item.hist])) / days;
+    if (!(perDay > 0)) return "추세: 늘지 않고 있어요";
+    var left = (item.limit - used) / perDay;
+    var perDayText = item.unit === "bytes" ? formatBytes(perDay) : Math.round(perDay) + "명";
+    return "추세: 하루 약 +" + perDayText + " · 이 속도면 한도까지 " + (left > 3650 ? "10년 넘게" : "약 " + Math.max(0, Math.round(left)) + "일");
+  }
+  function worstUsage(st) {
+    return LIMITS.reduce(function (worst, item) { return Math.max(worst, used100(item, st)); }, 0);
+  }
+  function used100(item, st) { return item.used(st) / item.limit * 100; }
+
+  // ---- 서버: 용량·사용자·푸시 대기와 예약 작업 현황 (2026-12-01)
+  // 예약 작업은 서버가 시간표대로 스스로 도는 일이다(투표 마감, 푸시 발송 요청 등). 실행 기록은 성공 3일·실패 12일이
+  // 지나면 매일 새벽 4:40(한국 시간)에 자동으로 지워진다. 푸시는 작업이 "성공"해도 발송이 막힐 수 있어 대기 수를 따로 본다.
+  var JOB_LABELS = {
+    "close-match-votes": "경기방 투표 마감", "close-post-polls": "글 투표 마감", "lesson-settle": "레슨 정산",
+    "push-dispatch": "푸시 발송 요청", "notify-scheduled": "예약 알림", "notification-cleanup": "알림 정리",
+    "post-image-cleanup": "미사용 사진 정리", "purge-account-deletions": "탈퇴 계정 정리",
+    "purge-account-deletion-notes": "탈퇴 메모 정리", "cleanup-incomplete-signups": "가입 미완료 정리",
+    "cron-log-cleanup": "작업 기록 정리",
+  };
+  function formatBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + " MB";
+    return (n / 1024 / 1024 / 1024).toFixed(2) + " GB";
+  }
+  function formatWait(seconds) {
+    seconds = Number(seconds) || 0;
+    if (seconds < 60) return seconds + "초";
+    if (seconds < 3600) return Math.round(seconds / 60) + "분";
+    return (seconds / 3600).toFixed(1) + "시간";
+  }
+  // cron 표기를 한국어로. 서버 시간은 UTC라 +9시간(한국)으로 바꿔 보인다. 모르는 모양은 원문 그대로 둔다.
+  function describeSchedule(expr) {
+    var m;
+    if (expr === "* * * * *") return "1분마다";
+    if ((m = /^\*\/(\d+) \* \* \* \*$/.exec(expr))) return m[1] + "분마다";
+    if ((m = /^(\d+) \* \* \* \*$/.exec(expr))) return "매시 " + m[1] + "분";
+    if ((m = /^(\d+) (\d+) \* \* \*$/.exec(expr))) {
+      var hour = (Number(m[2]) + 9) % 24;
+      return "매일 " + String(hour).padStart(2, "0") + ":" + String(m[1]).padStart(2, "0") + " (한국)";
+    }
+    return expr;
+  }
+  function statusChip(status) {
+    if (status === "succeeded") return el("span", { class: "chip live", text: "성공" });
+    if (status === "failed") return el("span", { class: "chip hidden", text: "실패" });
+    if (!status) return el("span", { class: "chip", text: "기록 없음" });
+    return el("span", { class: "chip pending", text: "진행 중" });
+  }
+
+  async function renderServer(content) {
+    content.textContent = "";
+    var holder = el("div", {}, [el("p", { class: "sub", text: "불러오는 중…" })]);
+    content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [
+      el("h2", { text: "서버", style: "margin:0" }),
+      el("button", { type: "button", class: "ghost", text: "새로고침", onclick: function () { renderServer(content); } }),
+    ]));
+    content.appendChild(holder);
+    var results = await Promise.all([sb.rpc("admin_get_server_status"), sb.rpc("admin_get_cron_jobs"), sb.rpc("admin_get_cron_failures", { p_limit: 30 }), sb.rpc("admin_get_usage_history", { p_days: 60 })]);
+    holder.textContent = "";
+    var failed = results.find(function (r) { return r.error; });
+    if (failed) { holder.appendChild(message(friendly(failed.error))); return; }
+    var st = results[0].data, jobs = results[1].data || [], fails = results[2].data || [], history = results[3].data || [];
+
+    // 0) 무료 한도 대비 사용률
+    var limitCard = el("div", { class: "card" }, [el("h2", { text: "무료 한도 (Free 플랜)" })]);
+    var anyWarn = false;
+    LIMITS.forEach(function (item) {
+      var used = item.used(st), percent = used / item.limit * 100, level = usageLevel(percent);
+      if (level !== "ok") anyWarn = true;
+      limitCard.appendChild(el("div", { style: "margin-bottom:14px" }, [
+        el("div", { class: "row" }, [
+          el("b", { text: item.label }),
+          el("span", { class: "chip " + (level === "bad" ? "hidden" : level === "warn" ? "warn" : "live"), text: level === "bad" ? "위험" : level === "warn" ? "주의" : "여유" }),
+          el("span", { class: "sub", text: formatUsage(item, used) + " / " + formatUsage(item, item.limit) + " (" + (percent < 1 ? percent.toFixed(2) : percent.toFixed(1)) + "%)" }),
+        ]),
+        el("div", { class: "usage-track" }, [el("div", { class: "usage-fill " + level, style: "width:" + Math.min(100, Math.max(0.5, percent)) + "%" })]),
+        el("div", { class: "sub", text: trendText(item, history, used) }),
+      ]));
+    });
+    if (anyWarn) {
+      var warning = message("한도의 80%가 넘은 항목이 있어요. 한도를 넘으면 쓰기가 막히거나 요금제를 올려야 할 수 있어요.", false);
+      warning.className = "msg warn";
+      limitCard.insertBefore(warning, limitCard.children[1]);
+    }
+    limitCard.appendChild(el("p", { class: "sub", text: "다음 항목은 서버 안에서는 셀 수 없어 대시보드에서 확인해야 해요: 네트워크 전송량(월 5GB), Edge Function 호출(월 50만 회), 실시간 메시지(월 200만 건)·동시 접속(200)." }));
+    limitCard.appendChild(el("a", { href: DASHBOARD_USAGE_URL, target: "_blank", rel: "noopener noreferrer", text: "Supabase 대시보드 Usage 열기" }));
+    holder.appendChild(limitCard);
+
+    // 1) 한눈에
+    var storageBytes = (st.storage || []).reduce(function (sum, b) { return sum + Number(b.bytes); }, 0);
+    var storageFiles = (st.storage || []).reduce(function (sum, b) { return sum + Number(b.files); }, 0);
+    var jobFailures = jobs.reduce(function (sum, j) { return sum + Number(j.failed_24h); }, 0);
+    var cards = [
+      ["DB 용량", formatBytes(st.db_bytes), "작업 기록 " + formatBytes(st.cron_log_bytes)],
+      ["사진 저장소", formatBytes(storageBytes), "파일 " + storageFiles + "개"],
+      ["가입 계정", String(st.accounts), "회원 " + st.members + " · 동호회 " + st.clubs],
+      ["최근 활동", st.active_24h + "명", "24시간 · 7일 " + st.active_7d + "명"],
+      ["푸시 대기", String(st.push_pending), st.push_overdue > 0 ? "5분 넘게 밀림 " + st.push_overdue + "건 · 최장 " + formatWait(st.push_oldest_wait_seconds) : "밀린 건 없어요"],
+      ["푸시 24시간", "성공 " + st.push_sent_24h, "실패 " + st.push_failed_24h],
+      ["작업 실패 24시간", String(jobFailures), jobFailures > 0 ? "아래 목록에서 확인" : "문제 없어요"],
+    ];
+    var grid = el("div", { class: "stats" });
+    cards.forEach(function (c) {
+      grid.appendChild(el("div", { class: "card stat" }, [el("b", { text: c[1] }), el("span", { text: c[0] }), el("span", { style: "display:block", text: c[2] })]));
+    });
+    holder.appendChild(grid);
+    var buckets = (st.storage || []).map(function (b) { return b.bucket + " " + formatBytes(b.bytes) + " (" + b.files + "개)"; }).join(" · ");
+    if (buckets) holder.appendChild(el("p", { class: "sub", text: "사진 저장소 내역: " + buckets }));
+
+    // 2) 예약 작업 현황
+    var head = el("tr", {}, ["작업", "주기", "마지막 실행", "상태", "24시간 실행", "24시간 실패", "평균 시간"].map(function (t) { return el("th", { text: t }); }));
+    var rows = jobs.map(function (j) {
+      return el("tr", {}, [
+        el("td", {}, [el("b", { text: JOB_LABELS[j.name] || j.name }), el("div", { class: "sub", text: j.name + (j.active ? "" : " · 꺼져 있음") })]),
+        el("td", { text: describeSchedule(j.schedule) }),
+        el("td", { text: formatDate(j.last_run_at) }),
+        el("td", {}, [statusChip(j.last_status)]),
+        el("td", { text: String(j.runs_24h) }),
+        el("td", { text: String(j.failed_24h) }),
+        el("td", { text: j.avg_ms_24h == null ? "-" : j.avg_ms_24h + " ms" }),
+      ]);
+    });
+    holder.appendChild(el("div", { class: "card" }, [
+      el("h2", { text: "예약 작업" }),
+      el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)]),
+      el("p", { class: "sub", text: "서버가 시간표대로 스스로 도는 일이에요. 마지막 상태가 '실패'이거나 마지막 실행이 주기보다 한참 지났다면 확인이 필요해요." }),
+    ]));
+
+    // 3) 최근 실패
+    var failCard = el("div", { class: "card" }, [el("h2", { text: "최근 실패" })]);
+    if (!fails.length) failCard.appendChild(el("p", { class: "sub", text: "남아 있는 기록 안에 실패가 없어요." }));
+    fails.forEach(function (f) {
+      failCard.appendChild(el("div", { style: "border-top:1px solid var(--line);padding:8px 0" }, [
+        el("div", { class: "row" }, [el("span", { class: "chip hidden", text: "실패" }), el("b", { text: JOB_LABELS[f.name] || f.name || "(삭제된 작업)" }), el("span", { class: "sub", text: formatDate(f.started_at) })]),
+        el("pre", { text: f.message || "(오류 문구 없음)" }),
+      ]));
+    });
+    holder.appendChild(failCard);
+
+    // 4) 기록 정리
+    var feedback = el("div");
+    var clean = el("button", { type: "button", class: "danger", text: "지금 정리" });
+    clean.addEventListener("click", async function () {
+      if (!window.confirm("성공 기록은 3일, 실패 기록은 12일이 지난 것을 지울까요?\n(서비스 데이터에는 영향이 없어요.)")) return;
+      clean.disabled = true;
+      feedback.textContent = "";
+      var r = await sb.rpc("admin_cleanup_cron_log");
+      clean.disabled = false;
+      if (r.error) { feedback.appendChild(message(friendly(r.error))); return; }
+      feedback.appendChild(message("성공 기록 " + r.data.deleted_success + "건, 실패 기록 " + r.data.deleted_failed + "건을 지웠어요. 남은 기록 " + r.data.remaining + "건.", true));
+    });
+    holder.appendChild(el("div", { class: "card" }, [
+      el("h2", { text: "작업 기록 정리" }),
+      el("p", { class: "sub", text: "지금 쌓인 기록 " + st.cron_log_rows + "건 · " + formatBytes(st.cron_log_bytes) + ". 성공 기록 3일, 실패 기록 12일이 지나면 매일 새벽 4:40(한국 시간)에 자동으로 지워져요." }),
+      el("p", { class: "sub", text: "지워도 DB 파일 크기는 바로 줄지 않아요(빈 공간을 다시 쓰기 때문에 더 늘지 않을 뿐이에요)." }),
+      el("div", { class: "row" }, [clean]),
+      feedback,
+    ]));
+  }
+
   // ---- 신고
   async function renderReports(content, status) {
     var select = el("select", { onchange: function () { renderReports(content, select.value); } },
@@ -469,6 +657,8 @@
     ]);
   }
 
+  // 신고 상세: ① 신고 내용 확인 → ② 조치 하나 고르기 → ③ 필요한 입력 → [처리하기] 한 번.
+  // 정지·동호회 숨김도 여기서 고르면 신고 처리 기록(조치 완료)까지 한꺼번에 된다. (2026-12-01, 사용자 요청)
   async function loadDetail(report, box, content, status) {
     box.appendChild(el("p", { class: "sub", text: "신고 당시 내용을 불러오는 중…" }));
     var result = await sb.rpc("admin_get_report_evidence", { p_report_id: report.id });
@@ -477,43 +667,108 @@
     var evidence = result.data || {};
     var images = Array.isArray(evidence.image_paths) ? evidence.image_paths : [];
     var isContent = CONTENT_TYPES.indexOf(report.target_type) >= 0;
-    var options = [];
-    if (isContent) options.push(["hide", "콘텐츠 숨기기(모두에게)"], ["restore", "숨김 해제"]);
-    options.push(["resolve", "조치 완료로 기록"], ["dismiss", "문제없음으로 종료"]);
-    var decision = el("select", {}, options.map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    var reply = el("textarea", { maxlength: "1000", placeholder: "신고자에게 보일 답변. 예: 신고하신 내용을 확인해 해당 게시글을 숨김 처리했어요." });
+    var memberName = report.target_member_name || "회원";
+
+    // 고를 수 있는 조치(대상 종류에 따라 다르다). reply는 신고자 답변 기본 문구.
+    var actions = [{ key: "dismiss", label: "문제없음", desc: "조치 없이 종료",
+      reply: "확인 결과 운영 정책에 어긋나는 내용이 없어 별도 조치하지 않았어요." }];
+    if (isContent) actions.push({ key: report.hidden ? "restore" : "hide", label: report.hidden ? "숨김 해제" : "콘텐츠 숨기기", desc: report.hidden ? "다시 보이게" : "모두에게 숨김",
+      reply: report.hidden ? "확인 후 숨김을 해제했어요." : "신고해 주신 내용을 확인했어요. 운영 정책에 따라 해당 내용을 숨김 처리했어요. 알려 주셔서 감사해요." });
+    if (report.target_member_id && !report.target_suspended) actions.push({ key: "suspend", label: "회원 정지", desc: memberName + " 정지",
+      reply: "신고해 주신 내용을 확인했어요. 운영 정책에 따라 해당 회원의 이용을 제한했어요. 알려 주셔서 감사해요." });
+    if (report.target_club_id) actions.push({ key: report.target_club_hidden ? "unhideClub" : "hideClub", label: report.target_club_hidden ? "동호회 숨김 해제" : "동호회 숨김", desc: report.target_club_hidden ? "다시 공개 가능" : "공개 끄기·검색 제외",
+      reply: report.target_club_hidden ? "확인 후 동호회 숨김을 해제했어요." : "신고해 주신 내용을 확인했어요. 운영 정책에 따라 해당 동호회를 비공개 처리했어요. 알려 주셔서 감사해요." });
+    actions.push({ key: "resolve", label: "기타 조치 완료", desc: "직접 조치 후 기록만",
+      reply: "신고해 주신 내용을 확인하고 필요한 조치를 했어요. 알려 주셔서 감사해요." });
+
+    var chosen = actions[0];
+    var lastTemplate = "";
+    var reply = el("textarea", { maxlength: "1000" });
     var note = el("textarea", { maxlength: "2000", placeholder: "처리 메모(내부용, 신고자에게 안 보여요)" });
     var authorMsg = el("textarea", { maxlength: "200", placeholder: "예: 다른 회원을 향한 표현이 반복되어 숨김 처리했어요. (알림에 글 미리보기·사유와 함께 덧붙어요)" });
-    var authorBox = el("div", {}, [el("label", { text: "작성자에게 보낼 안내(선택, '콘텐츠 숨기기'일 때만 전달돼요)" }), authorMsg]);
-    var syncAuthorBox = function () { authorBox.style.display = decision.value === "hide" ? "" : "none"; };
-    decision.addEventListener("change", syncAuthorBox);
-    syncAuthorBox();
+    var susKind = el("select", {}, [el("option", { value: "temporary", text: "일시 정지" }), el("option", { value: "permanent", text: "영구 정지" })]);
+    var susDays = el("input", { type: "number", min: "1", max: "365", value: "7" });
+    var susReason = el("textarea", { maxlength: "500", placeholder: "정지 사유(정지된 회원 화면에 그대로 보여요)" });
+    var clubReason = el("textarea", { maxlength: "500", placeholder: "숨김 사유(내부 기록)" });
+    var extras = {
+      hide: el("div", {}, [el("label", { text: "작성자에게 보낼 안내(선택)" }), authorMsg]),
+      suspend: el("div", {}, [el("label", { text: "정지 종류" }), susKind, el("label", { text: "정지 기간(일, 일시 정지일 때)" }), susDays, el("label", { text: "정지 사유(필수)" }), susReason]),
+      hideClub: el("div", {}, [el("label", { text: "숨김 사유(필수)" }), clubReason]),
+    };
+    var extraBox = el("div");
+    var buttons = [];
     var feedback = el("div");
-    var submit = el("button", { type: "button", text: "처리", onclick: async function () {
-      if (!window.confirm("이대로 처리할까요?")) return;
-      submit.disabled = true;
+    var submit = el("button", { type: "button", text: "처리하기" });
+
+    function applyChoice() {
+      buttons.forEach(function (b) { b.node.className = "act" + (b.action.key === chosen.key ? " on" : ""); });
+      extraBox.textContent = "";
+      if (extras[chosen.key]) extraBox.appendChild(extras[chosen.key]);
+      susDays.style.display = susKind.value === "temporary" ? "" : "none";
+      if (reply.value === "" || reply.value === lastTemplate) { reply.value = chosen.reply; lastTemplate = chosen.reply; }
+      submit.textContent = chosen.label + "(으)로 처리하기";
+    }
+    susKind.addEventListener("change", applyChoice);
+
+    var actionRow = el("div", { class: "acts" });
+    actions.forEach(function (action) {
+      var node = el("button", { type: "button", class: "act", onclick: function () { chosen = action; applyChoice(); } }, [
+        el("b", { text: action.label }), el("span", { text: action.desc }),
+      ]);
+      buttons.push({ node: node, action: action });
+      actionRow.appendChild(node);
+    });
+
+    var suspendedDone = false;
+    submit.addEventListener("click", async function () {
       feedback.textContent = "";
-      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision.value, p_note: note.value, p_reply: reply.value, p_author_message: decision.value === "hide" ? authorMsg.value : "" });
-      if (done.error) { feedback.appendChild(message(friendly(done.error))); submit.disabled = false; return; }
+      var key = chosen.key;
+      if (key === "suspend" && !susReason.value.trim()) { feedback.appendChild(message("정지 사유를 입력해 주세요.")); return; }
+      if (key === "hideClub" && !clubReason.value.trim()) { feedback.appendChild(message("동호회 숨김 사유를 입력해 주세요.")); return; }
+      var summary = chosen.label + (key === "suspend" ? " (" + (susKind.value === "permanent" ? "영구" : susDays.value + "일") + ")" : "");
+      if (!window.confirm("이대로 처리할까요?\n조치: " + summary + (reply.value.trim() ? "\n신고자 답변: " + reply.value.trim() : "\n신고자 답변 없음"))) return;
+      submit.disabled = true;
+      var decision = key;
+      var noteText = note.value;
+      if (key === "suspend" && !suspendedDone) {
+        var s = await sb.rpc("admin_suspend_member", { p_member_id: report.target_member_id, p_kind: susKind.value, p_days: susKind.value === "temporary" ? Number(susDays.value) : null, p_reason: susReason.value });
+        if (s.error) { feedback.appendChild(message(friendly(s.error))); submit.disabled = false; return; }
+        suspendedDone = true;
+      }
+      if (key === "hideClub" || key === "unhideClub") {
+        var c = key === "hideClub"
+          ? await sb.rpc("admin_hide_club", { p_club_id: report.target_club_id, p_reason: clubReason.value })
+          : await sb.rpc("admin_unhide_club", { p_club_id: report.target_club_id });
+        if (c.error) { feedback.appendChild(message(friendly(c.error))); submit.disabled = false; return; }
+      }
+      if (key === "suspend" || key === "hideClub" || key === "unhideClub") decision = "resolve";
+      if (key === "suspend") noteText = ("[정지: " + summary + " · 사유: " + susReason.value.trim() + "] " + noteText).trim();
+      var done = await sb.rpc("admin_review_report", { p_report_id: report.id, p_decision: decision, p_note: noteText, p_reply: reply.value, p_author_message: key === "hide" ? authorMsg.value : "" });
+      if (done.error) {
+        feedback.appendChild(message((key === "suspend" || key === "hideClub" || key === "unhideClub" ? "조치는 적용됐지만 " : "") + "처리 기록에 실패했어요. 다시 눌러 주세요."));
+        submit.disabled = false; return;
+      }
       renderReports(content, status);
       loadSummary();
-    } });
-    box.appendChild(el("div", {}, [
-      report.target_member_id ? el("div", {}, [
-        el("p", { class: "sub", text: "신고된 회원: " + (report.target_member_name || "(알 수 없음)") + (report.target_suspended ? " · 정지 중(해제는 가입자 탭에서)" : "") }),
-        report.target_suspended ? null : suspensionPanel(report.target_member_id, report.target_member_name || "회원", null, function () { renderReports(content, status); loadSummary(); }),
-      ]) : null,
-      el("label", { text: "신고 당시 내용" }),
+    });
+
+    box.appendChild(el("div", { class: "detail" }, [
+      el("h3", { text: "① 신고 내용 확인" }),
       el("pre", { text: evidence.text || "보관된 본문이 없어요. 대상 정보와 신고 내용을 확인해 주세요." }),
       images.length ? el("p", { class: "sub", text: "첨부 사진 " + images.length + "장 (경로만 보관: 사진은 Supabase Storage에서 확인)" }) : null,
+      report.target_member_id ? el("p", { class: "sub", text: "신고된 회원: " + memberName + (report.target_suspended ? " · 정지 중(해제는 가입자 탭에서)" : "") }) : null,
+      report.target_club_id ? el("p", { class: "sub", text: "신고된 동호회" + (report.target_club_hidden ? " · 숨김 중" : "") }) : null,
       el("p", { class: "sub", text: "대상 ID " + report.target_id + " · 접수 번호 " + report.id }),
-      el("label", { text: "처리" }), decision,
-      el("label", { text: "신고자 답변(신고자의 \"내 신고 내역\"에 보여요)" }), reply,
-      authorBox,
+      el("h3", { text: "② 조치 고르기 (하나)" }),
+      actionRow,
+      extraBox,
+      el("h3", { text: "③ 신고자에게 보낼 답변" }),
+      reply,
       el("label", { text: "메모(내부용)" }), note,
       feedback,
       el("div", { class: "row", style: "margin-top:12px" }, [submit]),
     ]));
+    applyChoice();
   }
 
   // ---- 목록(가입자·동호회 공통): 검색 + 표 + 이전/다음
@@ -578,14 +833,49 @@
     });
   }
 
+  // 동호회 숨김·해제 패널: 숨기면 공개가 꺼지고 검색에서 사라지며, 운영진이 다시 공개로 바꾸지 못한다.
+  function clubHidePanel(club, onDone) {
+    var box = el("div", { class: "card", style: "margin-top:10px" });
+    box.appendChild(el("b", { text: club.name + (club.hidden ? " 숨김 해제" : " 숨기기") }));
+    var feedback = el("div");
+    if (club.hidden) {
+      box.appendChild(el("p", { class: "sub", text: "해제하면 운영진이 다시 공개로 바꿀 수 있어요. 자동으로 공개되지는 않아요." }));
+      var lift = el("button", { type: "button", class: "ghost", text: "숨김 해제", onclick: async function () {
+        if (!window.confirm(club.name + " 의 숨김을 해제할까요?")) return;
+        lift.disabled = true;
+        var r = await sb.rpc("admin_unhide_club", { p_club_id: club.id });
+        if (r.error) { feedback.textContent = ""; feedback.appendChild(message(friendly(r.error))); lift.disabled = false; return; }
+        onDone();
+      } });
+      box.appendChild(el("div", { class: "row" }, [lift])); box.appendChild(feedback);
+      return box;
+    }
+    var reason = el("textarea", { maxlength: "500", placeholder: "숨김 사유(내부 기록)" });
+    var go = el("button", { type: "button", class: "danger", text: "숨기기", onclick: async function () {
+      if (!reason.value.trim()) { feedback.textContent = ""; feedback.appendChild(message("숨김 사유를 입력해 주세요.")); return; }
+      if (!window.confirm(club.name + " 을(를) 숨길까요?\n공개가 꺼지고 검색에서 사라져요.")) return;
+      go.disabled = true;
+      var r = await sb.rpc("admin_hide_club", { p_club_id: club.id, p_reason: reason.value });
+      if (r.error) { feedback.textContent = ""; feedback.appendChild(message(friendly(r.error))); go.disabled = false; return; }
+      onDone();
+    } });
+    [el("p", { class: "sub", text: "공개가 꺼지고 검색·소개에서 사라져요. 회원 활동은 그대로예요." }), el("label", { text: "사유" }), reason, feedback, el("div", { class: "row", style: "margin-top:12px" }, [go])].forEach(function (n) { box.appendChild(n); });
+    return box;
+  }
+
   function renderClubs(content) {
     renderPagedList(content, {
       title: "동호회", rpc: "admin_list_clubs", placeholder: "동호회 이름 검색", noun: "동호회", unit: "개",
       note: "최근 활동은 회원의 마지막 방문과 마지막 게시글 중 늦은 시각이에요.",
-      columns: ["이름", "지역", "회장", "회원", "공개", "가입 승인", "최근 활동", "생성일"],
+      columns: ["이름", "지역", "회장", "회원", "상태", "가입 승인", "최근 활동", "생성일"],
       row: function (c) {
-        return [c.name, c.region || "-", c.president || "-", String(c.member_count), c.is_public ? "공개" : "비공개",
+        return [c.name, c.region || "-", c.president || "-", String(c.member_count), c.hidden ? "숨김" : (c.is_public ? "공개" : "비공개"),
           c.join_approval_required ? "필요" : "자동", formatDate(c.last_activity_at), formatDate(c.created_at)];
+      },
+      action: function (c, showPanel, reload) {
+        return el("button", { type: "button", class: "ghost", text: c.hidden ? "숨김 해제" : "숨기기", onclick: function () {
+          showPanel(clubHidePanel(c, function () { loadSummary(); reload(); }));
+        } });
       },
     });
   }

@@ -41,3 +41,17 @@ th { color:var(--sub); font-weight:500; }
 .notice-preview .pv-row span { flex:1; text-align:center; font-size:13px; color:var(--sub); }
 .notice-preview .pv-row .pv-ok { background:var(--brand); color:#fff; border-radius:16px; padding:13px 0; font-size:16px; font-weight:700; }
 input[type=checkbox] { width:auto; }
+.detail h3 { font-size:14px; margin:18px 0 6px; }
+.acts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+.act { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; background:transparent; color:var(--text); border:1px solid var(--line); }
+.act span { font-size:12px; color:var(--sub); }
+.act.on { border-color:var(--brand); background:rgba(48,131,255,.10); }
+.act.on b { color:var(--brand); }
+
+/* 무료 한도 사용률 막대 (2026-12-01) */
+.usage-track { height:10px; border-radius:6px; background:var(--line); overflow:hidden; margin:6px 0; }
+.usage-fill { height:100%; border-radius:6px; background:var(--ok); }
+.usage-fill.warn { background:#f08c00; } .usage-fill.bad { background:var(--danger); }
+.chip.warn { background:#fff3bf; color:#7c5e00; }
+.msg.warn { background:#fff3bf; color:#7c5e00; }
+a { color:var(--brand); }
