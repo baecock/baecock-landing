@@ -532,6 +532,34 @@
   // 삭제는 없고 "앱에 표시"와 "숨김"만 있다. 게시된 대회는 끝난 다음 날 앱에서 저절로 사라진다. 날짜는 한국 날짜다.
   var TL_REGIONS = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"];
   var TL_EVENTS = ["남자복식", "여자복식", "혼합복식", "단식"];
+  // 복수 선택 + 임의 항목 추가로 대회마다 다른 급수/나이대 명칭을 보존한다. (2026-12-04)
+  var TL_GRADES = ["자강", "준자강", "A", "B", "C", "D", "D1", "D2", "초심", "왕초심", "새내기", "입문", "통합"];
+  var TL_AGES = ["전연령", "10대", "20대", "30대", "40대", "50대", "60대", "70대 이상"];
+  function tlMultiChoice(label, presets, selected) {
+    var chosen = new Set(selected || []), extras = (selected || []).filter(function (v) { return presets.indexOf(v) < 0; });
+    var holder = el("div", { class: "tl-choices" });
+    var input = el("input", { type: "text", maxlength: "40", placeholder: label + " 직접 추가 (예외 명칭)", "aria-label": label + " 직접 추가" });
+    var error = el("span", { class: "sub", role: "status" });
+    function paint() {
+      holder.textContent = "";
+      presets.concat(extras).forEach(function (value) {
+        var check = el("input", { type: "checkbox" }); check.checked = chosen.has(value);
+        check.addEventListener("change", function () { if (check.checked) chosen.add(value); else chosen.delete(value); });
+        holder.appendChild(el("label", { class: "tl-choice" }, [check, el("span", { text: value })]));
+      });
+    }
+    function add() {
+      var value = input.value.trim(); if (!value) return;
+      if (value.length > 40 || (!chosen.has(value) && chosen.size >= 40)) { error.textContent = "40자 이내 항목을 최대 40개까지 선택할 수 있어요."; return; }
+      if (presets.indexOf(value) < 0 && extras.indexOf(value) < 0) extras.push(value);
+      chosen.add(value); input.value = ""; error.textContent = ""; paint();
+    }
+    input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); add(); } });
+    paint();
+    return { node: el("fieldset", { class: "tl-options" }, [el("legend", { text: label + " (복수 선택)" }), holder,
+      el("div", { class: "tl-custom" }, [input, el("button", { type: "button", class: "ghost", text: "추가", onclick: add })]), error]),
+      values: function () { return Array.from(chosen); } };
+  }
   function todayKst() { return kstInput(new Date().toISOString()).slice(0, 10); }
   function tlDays(t) { return t.start_date === t.end_date ? t.start_date : t.start_date + " ~ " + t.end_date; }
   function tlStatus(t) {
@@ -570,7 +598,8 @@
         var st = dayState[date];
         if (!st.boxes.length) return; // 불러온 값만 있고 아직 칸이 없는 날은 그대로 둔다
         st.events = st.boxes.filter(function (b) { return b.box.checked; }).map(function (b) { return b.name; });
-        st.grades = st.gradesInput.value;
+        st.gradeLabels = st.gradeChoice.values();
+        st.ageGroups = st.ageChoice.values();
       });
     }
     function renderDays() {
@@ -579,19 +608,28 @@
       var dates = datesBetween(startDate.value, endDate.value);
       if (!dates.length) { daysHolder.appendChild(el("p", { class: "sub", text: "시작일을 고르면 날짜별 입력칸이 생겨요." })); return; }
       dates.forEach(function (date, i) {
-        var saved = dayState[date] || { events: [], grades: "" };
+        var saved = dayState[date] || { events: [], grades: "", gradeLabels: [], ageGroups: [] };
         var boxes = TL_EVENTS.map(function (name, k) {
           var box = el("input", { type: "checkbox", id: "tl-ev-" + i + "-" + k, value: name });
           box.checked = saved.events.indexOf(name) >= 0;
           return { name: name, box: box, node: el("span", { style: "display:inline-flex;align-items:center;gap:6px;margin-right:14px" }, [box, el("label", { for: "tl-ev-" + i + "-" + k, style: "margin:0;color:inherit", text: name })]) };
         });
-        var gradesInput = el("input", { type: "text", maxlength: "60", placeholder: "급수·연령 (예: A~D조, 30대·40대)" });
-        gradesInput.value = saved.grades || "";
-        dayState[date] = { boxes: boxes, gradesInput: gradesInput, events: saved.events, grades: saved.grades };
-        daysHolder.appendChild(el("div", { style: "border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px" }, [
+        var gradeChoice = tlMultiChoice("급수", TL_GRADES, saved.gradeLabels);
+        var ageChoice = tlMultiChoice("나이대", TL_AGES, saved.ageGroups);
+        var state = { boxes: boxes, gradeChoice: gradeChoice, ageChoice: ageChoice, events: saved.events,
+          grades: saved.grades || "", gradeLabels: saved.gradeLabels || [], ageGroups: saved.ageGroups || [] };
+        dayState[date] = state;
+        var legacy = null;
+        if (state.grades) {
+          var legacyText = el("span", { class: "sub", text: "기존 급수·연령 안내: " + state.grades });
+          legacy = el("div", { class: "row" }, [legacyText, el("button", { type: "button", class: "ghost small", text: "기존 안내 삭제", onclick: function () {
+            state.grades = ""; legacy.remove();
+          } })]);
+        }
+        daysHolder.appendChild(el("div", { class: "tl-day" }, [
           el("b", { text: date + " (" + ["일", "월", "화", "수", "목", "금", "토"][new Date(date + "T00:00:00Z").getUTCDay()] + ")" }),
           el("div", { class: "row", style: "margin:8px 0" }, boxes.map(function (x) { return x.node; })),
-          gradesInput,
+          gradeChoice.node, ageChoice.node, legacy,
         ]));
       });
     }
@@ -599,7 +637,31 @@
     var regStart = el("input", { type: "date" });
     var regEnd = el("input", { type: "date" });
     var fee = el("input", { type: "text", maxlength: "40", placeholder: "예: 팀당 60,000원 (선택, 40자 이내)" });
-    var summary = el("input", { type: "text", maxlength: "100", placeholder: "한 줄 안내 (선택, 100자 이내)" });
+    var summary = el("textarea", { maxlength: "50000", rows: "12", placeholder: "대회 요강과 안내를 길게 붙여넣을 수 있어요. (선택, 최대 50,000자)" });
+    var summaryCount = el("p", { class: "sub", text: "0 / 50,000자" });
+    summary.addEventListener("input", function () { summaryCount.textContent = Array.from(summary.value).length.toLocaleString() + " / 50,000자"; });
+    var posterPath = null, posterFile = null, uploadedPath = null, previewUrl = null, posterVersion = 0;
+    var posterInput = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", "aria-label": "포스터 이미지" });
+    var posterPreview = el("img", { class: "tl-poster-preview", alt: "포스터 미리보기", hidden: true });
+    var posterFeedback = el("div", { class: "sub", role: "status" });
+    function clearPreview() {
+      if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = null;
+      posterPreview.removeAttribute("src"); posterPreview.hidden = true;
+    }
+    function discardUpload() { if (uploadedPath) { sb.storage.from("tournament-posters").remove([uploadedPath]); uploadedPath = null; } }
+    posterInput.addEventListener("change", function () {
+      var file = posterInput.files[0]; if (!file) return;
+      if (["image/jpeg", "image/png", "image/webp"].indexOf(file.type) < 0 || file.size > 10 * 1024 * 1024) {
+        posterFeedback.textContent = "JPG·PNG·WebP 이미지를 10MB 이하로 골라 주세요."; posterInput.value = ""; return;
+      }
+      posterVersion++; discardUpload(); posterFile = file; clearPreview();
+      previewUrl = URL.createObjectURL(file); posterPreview.src = previewUrl; posterPreview.hidden = false;
+      posterFeedback.textContent = "저장하면 포스터가 업로드돼요.";
+    });
+    var removePoster = el("button", { type: "button", class: "ghost", text: "포스터 빼기", onclick: function () {
+      posterVersion++; discardUpload(); posterPath = null; posterFile = null; posterInput.value = ""; clearPreview();
+      posterFeedback.textContent = "저장하면 포스터 없이 표시돼요.";
+    } });
     var published = el("input", { type: "checkbox", id: "tl-published" });
     var feedback = el("div");
     var formTitle = el("h2", { text: "대회 등록" });
@@ -615,7 +677,10 @@
       el("label", { text: "날짜별 종목·급수·연령 (정보가 있는 날만 입력하세요)" }), daysHolder,
       el("div", { class: "row" }, [field("접수 시작일", regStart), field("접수 마감일", regEnd)]),
       el("label", { text: "참가비" }), fee,
-      el("label", { text: "한 줄 안내" }), summary,
+      el("label", { text: "설명" }), summary, summaryCount,
+      el("label", { text: "포스터 이미지 (선택)" }),
+      el("p", { class: "sub", text: "JPG·PNG·WebP, 최대 10MB. 목록 왼쪽과 상세에 표시하며, 없으면 텍스트만 보여요." }),
+      posterInput, posterPreview, el("div", { class: "row" }, [removePoster]), posterFeedback,
       el("div", { class: "row", style: "margin-top:12px" }, [published, el("label", { for: "tl-published", style: "margin:0;color:inherit", text: "앱에 표시하기 (끄면 숨김 — 입력만 해 두고 나중에 켤 수 있어요)" })]),
       el("p", { class: "sub", text: "앱 홈 '다가오는 대회'와 대회 일정 화면에 보여요. 게시한 대회가 하나도 없으면 홈에서 이 부분이 통째로 안 보여요. 끝난 대회는 다음 날 저절로 사라져요." }),
       feedback,
@@ -633,8 +698,19 @@
       organizer.value = t && t.organizer ? t.organizer : "";
       regStart.value = t && t.reg_start ? t.reg_start : ""; regEnd.value = t && t.reg_end ? t.reg_end : "";
       fee.value = t && t.fee ? t.fee : ""; summary.value = t && t.summary ? t.summary : "";
+      summary.dispatchEvent(new Event("input"));
+      posterVersion++; discardUpload(); clearPreview(); posterFile = null; posterInput.value = "";
+      posterPath = t && t.poster_path ? t.poster_path : null; posterFeedback.textContent = "";
+      if (posterPath) {
+        var version = posterVersion;
+        sb.storage.from("tournament-posters").createSignedUrl(posterPath, 3600).then(function (r) {
+          if (version !== posterVersion) return;
+          if (r.error) { posterFeedback.textContent = "기존 포스터 미리보기를 불러오지 못했어요. 저장된 이미지는 유지돼요."; return; }
+          posterPreview.src = r.data.signedUrl; posterPreview.hidden = false;
+        });
+      }
       dayState = {};
-      ((t && t.days) || []).forEach(function (d) { dayState[d.date] = { boxes: [], gradesInput: { value: "" }, events: d.events || [], grades: d.grades || "" }; });
+      ((t && t.days) || []).forEach(function (d) { dayState[d.date] = { boxes: [], events: d.events || [], grades: d.grades || "", gradeLabels: d.grade_labels || [], ageGroups: d.age_groups || [] }; });
       renderDays();
       published.checked = !!(t && t.is_published);
       formTitle.textContent = t ? "대회 수정" : "대회 등록";
@@ -648,23 +724,43 @@
       if (!t || !startDate.value || !v || !region.value) { feedback.appendChild(message("대회명, 시작일, 장소, 지역은 꼭 입력해 주세요.")); return; }
       if (endDate.value && endDate.value < startDate.value) { feedback.appendChild(message("종료일은 시작일과 같거나 뒤여야 해요.")); return; }
       if (regStart.value && regEnd.value && regEnd.value < regStart.value) { feedback.appendChild(message("접수 마감일은 접수 시작일과 같거나 뒤여야 해요.")); return; }
+      if (datesBetween(startDate.value, endDate.value).slice(-1)[0] !== (endDate.value || startDate.value)) { feedback.appendChild(message("대회 기간은 최대 14일이에요.")); return; }
+      if (Array.from(summary.value).length > 50000) { feedback.appendChild(message("설명은 50,000자 이내로 입력해 주세요.")); return; }
       readDays();
       var dayList = datesBetween(startDate.value, endDate.value).map(function (date) {
         var st = dayState[date] || { events: [], grades: "" };
-        return { date: date, events: st.events, grades: (st.grades || "").trim() || null };
-      }).filter(function (d) { return d.events.length || d.grades; });
+        return { date: date, events: st.events, grades: (st.grades || "").trim() || null, grade_labels: st.gradeLabels || [], age_groups: st.ageGroups || [] };
+      }).filter(function (d) { return d.events.length || d.grades || d.grade_labels.length || d.age_groups.length; });
       var text = "대회명: " + t + "\n일정: " + startDate.value + (endDate.value ? " ~ " + endDate.value : "") + "\n장소: " + v + " (" + region.value + ")\n앱 표시: " + (published.checked ? "예" : "아니요(숨김)");
       if (!window.confirm((editing ? "이 내용으로 수정할까요?\n\n" : "이 대회를 등록할까요?\n\n") + text)) return;
-      save.disabled = true;
-      var r = await sb.rpc("admin_save_tournament_listing", {
-        p_id: editing ? editing.id : null, p_title: t, p_start_date: startDate.value, p_end_date: endDate.value || null,
-        p_venue: v, p_region: region.value, p_level: level.value || null, p_organizer: organizer.value.trim() || null,
-        p_days: dayList, p_reg_start: regStart.value || null, p_reg_end: regEnd.value || null,
-        p_fee: fee.value.trim() || null, p_summary: summary.value.trim() || null, p_is_published: published.checked,
-      });
-      save.disabled = false;
-      if (r.error) { feedback.appendChild(message(friendly(r.error))); return; }
-      renderTournaments(content);
+      save.disabled = true; form.inert = true;
+      try {
+        if (posterFile && !uploadedPath) {
+          var extension = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[posterFile.type];
+          var path = crypto.randomUUID() + extension;
+          var upload = await sb.storage.from("tournament-posters").upload(path, posterFile, { contentType: posterFile.type, upsert: false });
+          if (upload.error) throw upload.error;
+          uploadedPath = path;
+        }
+        var r = await sb.rpc("admin_save_tournament_listing_v2", {
+          p_id: editing ? editing.id : null, p_title: t, p_start_date: startDate.value, p_end_date: endDate.value || null,
+          p_venue: v, p_region: region.value, p_level: level.value || null, p_organizer: organizer.value.trim() || null,
+          p_days: dayList, p_reg_start: regStart.value || null, p_reg_end: regEnd.value || null,
+          p_fee: fee.value.trim() || null, p_summary: summary.value.trim() || null, p_is_published: published.checked,
+          p_poster_path: uploadedPath || posterPath,
+        });
+        if (r.error) throw r.error;
+        var previousPath = editing && editing.poster_path;
+        var savedPath = uploadedPath || posterPath;
+        uploadedPath = null; clearPreview();
+        // 저장에 성공한 뒤 교체한 예전 파일만 정리한다. 실패하면 새 파일로 재시도할 수 있다.
+        if (previousPath && previousPath !== savedPath) {
+          try { await sb.storage.from("tournament-posters").remove([previousPath]); } catch (_) { /* 대회 저장은 완료됐으므로 파일 정리 실패로 재등록하지 않는다. */ }
+        }
+        await renderTournaments(content);
+      } catch (error) {
+        feedback.appendChild(message(friendly(error) + " 입력 내용과 선택한 포스터는 유지돼요."));
+      } finally { save.disabled = false; form.inert = false; }
     }
 
     list.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
@@ -704,6 +800,7 @@
       ["news_list", "배드민턴 뉴스 전체 목록 (5개마다 한 줄형)"], ["tournament_list", "대회 일정 목록 (5개마다 한 줄형)"], ["tournament_detail", "대회 일정 상세"],
       ["schedule_tab", "일정 탭 맨 아래"], ["match_tab", "경기 탭 맨 아래"], ["records_tab", "기록 탭 맨 아래"], ["mypage", "마이페이지 맨 아래"],
       ["notification_inbox", "알림함"], ["health_detail", "오늘의 활동"], ["post_detail", "게시글 상세 댓글 아래 (카드형)"], ["match_room_comments", "경기방(경기 상세) 댓글 아래 (카드형)"] ] },
+    { group: "미니게임", items: [["minigame", "목록·도구·결과 맨 아래 (한 줄형 네이티브)"]] },
     { group: "레슨", items: [
       ["lesson_home", "레슨 홈"], ["lesson_history", "레슨 기록"], ["lesson_recommendation", "다음 레슨 추천"], ["lesson_room_list", "레슨방 목록"], ["lesson_room_detail", "레슨방 상세"],
       ["lesson_coach_note_home", "코치 노트 홈"], ["lesson_coach_note_lessons", "작성할 수업 전체보기"], ["lesson_received_notes", "받은 코치 노트 목록"],

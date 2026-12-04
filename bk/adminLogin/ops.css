@@ -88,3 +88,16 @@ details.nk { border-top:1px solid var(--line); padding:10px 0; }
 details.nk summary { cursor:pointer; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 details.nk summary b { font-size:15px; }
 code { font:12px ui-monospace,Menlo,monospace; color:var(--sub); }
+
+/* 대회 날짜별 복수 선택·포스터 (2026-12-04) */
+.tl-day { border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:12px; }
+.tl-options { border:0; padding:0; margin:16px 0; min-width:0; }
+.tl-options legend { font-size:13px; font-weight:600; margin-bottom:8px; }
+.tl-choices { display:flex; flex-wrap:wrap; gap:8px; }
+.tl-choice { display:flex; align-items:center; gap:6px; margin:0; padding:8px 12px; border:1px solid var(--line); border-radius:20px; color:var(--text); cursor:pointer; }
+.tl-choice:has(input:checked) { border-color:var(--brand); background:rgba(48,131,255,.10); }
+.tl-custom { display:flex; gap:8px; margin-top:8px; }
+.tl-custom input { flex:1; min-width:0; }
+.tl-custom button { flex:none; }
+.tl-poster-preview { display:block; max-width:240px; max-height:320px; object-fit:contain; margin:12px 0; border-radius:12px; }
+.tl-poster-preview[hidden] { display:none; }
