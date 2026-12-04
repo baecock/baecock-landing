@@ -150,3 +150,33 @@ code { font:12px ui-monospace,Menlo,monospace; color:var(--sub); }
 .tl-pv-prose { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.5; }
 .tl-pv-footnote { margin:16px 0 0; font-size:12px; line-height:1.5; color:var(--sub); }
 @media (max-width:700px) { .tl-preview-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* 참가 묶음별 종목과 전국/지역 구분 (2026-12-04) */
+.tl-pv-group-events { margin:4px 0; font-size:13px; font-weight:500; color:var(--brand); }
+.tl-pv-scope+.tl-pv-scope { margin-top:16px; }
+
+/* 요일 배정표 읽기·검토 (2026-12-04) */
+.tl-import-area { margin:20px 0; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--bg); }
+.tl-import-area>summary { cursor:pointer; font-weight:700; }
+.tl-import-area>button { margin-top:12px; }
+.tl-import-day { margin:16px 0; }
+.tl-import-table { min-width:540px; font-size:13px; }
+.tl-import-table td { vertical-align:top; white-space:normal; overflow-wrap:anywhere; }
+.tl-import-warnings { margin-top:16px; padding:12px; border:1px solid #f59e0b; border-radius:12px; font-size:13px; }
+.tl-import-warnings ul { padding-left:20px; }
+.tl-import-check { display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+.tl-import-check[hidden] { display:none; }
+.tl-import-check input { margin-top:4px; flex:none; }
+.tl-pv-group-target { margin-bottom:4px; font-size:12px; line-height:1.5; color:var(--sub); }
+.tl-error-details { margin-top:8px; font-size:12px; }
+button[hidden] { display:none; }
+.tl-import-day .table-wrap { max-width:100%; overflow-x:auto; }
+
+@media (max-width:640px) {
+ .tl-import-table { min-width:0; display:block; }
+ .tl-import-table thead { display:none; }
+ .tl-import-table tbody { display:grid; gap:8px; }
+ .tl-import-table tr { display:block; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--card); }
+ .tl-import-table td { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; padding:4px 0; border:0; }
+ .tl-import-table td:before { content:attr(data-label); color:var(--sub); font-size:12px; }
+}

@@ -42,18 +42,26 @@
     if (multiple && dateOf(data.start_date)) heading.appendChild(chip(((date - dateOf(data.start_date)) / 86400000 + 1) + "일차", "blue"));
     heading.appendChild(node("b", "", date ? (date.getUTCMonth() + 1) + "월 " + date.getUTCDate() + "일 (" + "일월화수목금토"[date.getUTCDay()] + ")" : day.date));
     var result = node("div", "tl-pv-day", null, [heading]);
-    if (day.events.length) result.appendChild(row("종목", day.events.join(" · ")));
+    if (day.events.length && !day.eligibility_groups.length) result.appendChild(row("종목", day.events.join(" · ")));
     if (day.eligibility_groups.length) {
-      result.appendChild(node("div", "tl-pv-group-label", "나이대별 급수"));
-      day.eligibility_groups.forEach(function (group) {
-        result.appendChild(node("div", "tl-pv-group", null, [
-          node("b", "", group.age_groups.join(" · ") || "나이대를 선택해 주세요"),
-          node("div", "tl-pv-muted", group.grade_labels.join(" · ") || "급수를 선택해 주세요"),
-        ]));
+      var orderedGroups = window.TournamentOptions.groups(day.eligibility_groups, data.level);
+      var scopes = window.TournamentOptions.sorted(orderedGroups.map(function (g) { return g.scope || data.level || ""; }), "scope");
+      scopes.forEach(function (scope) {
+        var section = node("section", "tl-pv-scope");
+        section.appendChild(node("div", "tl-pv-group-label", scope || (scopes.length > 1 ? "공통 안내" : "나이대별 급수")));
+        orderedGroups.filter(function (g) { return (g.scope || data.level || "") === scope; }).forEach(function (group) {
+          section.appendChild(node("div", "tl-pv-group", null, [
+            group.target ? node("div", "tl-pv-group-target", group.target) : null,
+            node("b", "", group.age_groups.join(" · ") || "나이대를 선택해 주세요"),
+            group.events.length ? node("div", "tl-pv-group-events", group.events.join(" · ")) : null,
+            node("div", "tl-pv-muted", group.grade_labels.join(" · ") || "급수를 선택해 주세요"),
+          ]));
+        });
+        result.appendChild(section);
       });
     }
-    if (day.grade_labels.length) result.appendChild(row("급수", day.grade_labels.join(" · ")));
-    if (day.age_groups.length) result.appendChild(row("나이대", day.age_groups.join(" · ")));
+    if (day.grade_labels.length) result.appendChild(row("급수", window.TournamentOptions.sorted(day.grade_labels, "grade").join(" · ")));
+    if (day.age_groups.length) result.appendChild(row("나이대", window.TournamentOptions.sorted(day.age_groups, "age").join(" · ")));
     if (day.grades) result.appendChild(row("급수·연령", day.grades));
     return result;
   }
@@ -67,7 +75,7 @@
     function tags(withCountdown) {
       var tags = node("div", "tl-pv-tags");
       if (withCountdown) tags.appendChild(chip(countdown, "blue"));
-      if (data.level) tags.appendChild(chip(data.level));
+      window.TournamentOptions.scopeLabels(data).forEach(function (scope) { tags.appendChild(chip(scope)); });
       if (withCountdown && count > 1) {
         var multi = count > 3 ? count + "일" : Array.from({length:count}, function (_, i) { return "일월화수목금토"[new Date(start.getTime() + i * 86400000).getUTCDay()]; }).join("·") + " " + count + "일";
         tags.appendChild(chip(multi, "blue"));

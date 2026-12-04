@@ -432,7 +432,18 @@
     var guests = el("input", { type: "checkbox", id: "notice-guests" });
     var feedback = el("div");
     var formTitle = el("h2", { text: "공지 등록" });
-    var save = el("button", { type: "button", text: "등록", onclick: submit });
+    var serverReady = false, serverFeedback = el("div"), serverRetry = el("button", { type: "button", class: "ghost small", text: "저장 기능 다시 확인", hidden: true, onclick: checkServer });
+    var save = el("button", { type: "button", text: "등록", disabled: true, onclick: submit });
+    async function checkServer() {
+      serverReady = false; save.disabled = true; serverRetry.hidden = true;
+      serverFeedback.textContent = "저장 기능을 확인하고 있어요…";
+      try {
+        var result = await sb.rpc("admin_get_tournament_listing_features");
+        if (result.error) throw result.error;
+        if (!result.data || result.data.version < 4 || !result.data.target) throw {code:"PGRST202"};
+        serverReady = true; serverFeedback.textContent = ""; save.disabled = false;
+      } catch(error) {serverFeedback.textContent = tournamentSaveMessage(error); serverRetry.hidden = false;}
+    }
     var cancel = el("button", { type: "button", class: "ghost", text: "수정 취소", style: "display:none", onclick: function () { loadForm(null); } });
     var pvTitle = el("p", { class: "pv-title" });
     var pvBody = el("p", { class: "pv-body" });
@@ -531,18 +542,18 @@
   // 서버 함수 admin_get_tournament_listings / admin_save_tournament_listing / admin_set_tournament_listing_published를 쓴다.
   // 삭제는 없고 "앱에 표시"와 "숨김"만 있다. 게시된 대회는 끝난 다음 날 앱에서 저절로 사라진다. 날짜는 한국 날짜다.
   var TL_REGIONS = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"];
-  var TL_EVENTS = ["남자복식", "여자복식", "혼합복식", "단식"];
+  var TL_EVENTS = window.TournamentOptions.events;
   // 복수 선택 + 임의 항목 추가로 대회마다 다른 급수/나이대 명칭을 보존한다. (2026-12-04)
-  var TL_GRADES = ["자강", "준자강", "A", "B", "C", "D", "D1", "D2", "초심", "왕초심", "새내기", "입문", "통합"];
+  var TL_GRADES = ["자강", "준자강", "A", "B", "C", "D", "D1", "D2", "E", "초심", "왕초심", "새내기", "입문", "통합"];
   var TL_AGES = ["전연령", "10대", "20대", "30대", "40대", "50대", "60대", "70대 이상"];
-  function tlMultiChoice(label, presets, selected, onChanged) {
+  function tlMultiChoice(label, presets, selected, onChanged, kind) {
     var chosen = new Set(selected || []), extras = (selected || []).filter(function (v) { return presets.indexOf(v) < 0; });
     var holder = el("div", { class: "tl-choices" });
     var input = el("input", { type: "text", maxlength: "40", placeholder: label + " 직접 추가 (예외 명칭)", "aria-label": label + " 직접 추가" });
     var error = el("span", { class: "sub", role: "status" });
     function paint() {
       holder.textContent = "";
-      presets.concat(extras).forEach(function (value) {
+      window.TournamentOptions.sorted(presets.concat(extras), kind).forEach(function (value) {
         var check = el("input", { type: "checkbox" }); check.checked = chosen.has(value);
         check.addEventListener("change", function () { if (check.checked && chosen.size >= 40) { check.checked = false; error.textContent = "최대 40개까지 선택할 수 있어요."; return; }
           if (check.checked) chosen.add(value); else chosen.delete(value);
@@ -560,13 +571,29 @@
     paint();
     return { node: el("fieldset", { class: "tl-options" }, [el("legend", { text: label + " (복수 선택)" }), holder,
       el("div", { class: "tl-custom" }, [input, el("button", { type: "button", class: "ghost", text: "추가", onclick: add })]), error]),
-      values: function () { return Array.from(chosen); } };
+      values: function () { return window.TournamentOptions.sorted(Array.from(chosen), kind); } };
   }
   function todayKst() { return kstInput(new Date().toISOString()).slice(0, 10); }
   function tlDays(t) { return t.start_date === t.end_date ? t.start_date : t.start_date + " ~ " + t.end_date; }
   function tlStatus(t) {
     if (t.end_date < todayKst()) return ["ended", "종료"];
     return t.is_published ? ["live", "앱에 표시 중"] : ["soon", "숨김"];
+  }
+
+  function tournamentSaveMessage(error) {
+    var code = String(error && error.code || ""), detail = String(error && error.message || error || "");
+    if (code === "PGRST202" || code === "42883" || /Could not find the function|schema cache|does not exist/i.test(detail))
+      return "대회 저장 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 다시 시도해 주세요.";
+    if (code === "42501" || /not allowed|JWT|expired/i.test(detail)) return "관리자 권한 또는 로그인 상태를 확인해 주세요. 다시 로그인한 뒤 시도할 수 있어요.";
+    if (/description too long/.test(detail)) return "설명은 50,000자 이내로 입력해 주세요.";
+    if (/invalid poster/.test(detail)) return "선택한 포스터를 찾지 못했어요. 이미지를 다시 선택해 주세요.";
+    if (/invalid tournament eligibility groups/.test(detail)) return "참가 묶음의 나이대·급수·종목·참가 대상을 확인해 주세요.";
+    if (/invalid tournament day/.test(detail)) return "날짜별 항목이 대회 시작일과 종료일 안에 있는지 확인해 주세요.";
+    if (code === "23514" || /invalid tournament$/.test(detail)) return "입력한 대회 이름·장소·날짜·항목 길이 등 입력 조건을 확인해 주세요.";
+    if (/invalid tournament labels/.test(detail)) return "나이대와 급수는 항목마다 40자 이내, 최대 40개까지 선택해 주세요.";
+    if (/not found/.test(detail)) return "수정할 대회를 찾지 못했어요. 목록을 새로 불러와 주세요.";
+    if (/Failed to fetch|network|timeout/i.test(detail)) return "서버에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.";
+    return friendly(error);
   }
 
   async function renderTournaments(content) {
@@ -602,6 +629,9 @@
         st.groups.forEach(function (group) {
           if (group.ageChoice) group.age_groups = group.ageChoice.values();
           if (group.gradeChoice) group.grade_labels = group.gradeChoice.values();
+          if (group.scopeInput) group.scope = group.scopeInput.value || null;
+          if (group.targetInput) group.target = group.targetInput.value.trim() || null;
+          if (group.eventBoxes) group.events = group.eventBoxes.filter(function (b) { return b.box.checked; }).map(function (b) { return b.name; });
         });
       });
     }
@@ -609,9 +639,8 @@
       readDays();
       return datesBetween(startDate.value, endDate.value).map(function (date) {
         var st = dayState[date] || { events: [], grades: "", gradeLabels: [], ageGroups: [], groups: [] };
-        return { date: date, events: st.events, grades: st.grades || null, grade_labels: st.gradeLabels, age_groups: st.ageGroups,
-          eligibility_groups: st.groups.map(function (group) { return { age_groups: group.age_groups, grade_labels: group.grade_labels }; })
-            .filter(function (group) { return group.age_groups.length || group.grade_labels.length; }) };
+        return { date: date, events: window.TournamentOptions.sorted(st.events, "event"), grades: st.grades || null, grade_labels: window.TournamentOptions.sorted(st.gradeLabels, "grade"), age_groups: window.TournamentOptions.sorted(st.ageGroups, "age"),
+          eligibility_groups: window.TournamentOptions.groups(st.groups.filter(function (group) { return group.age_groups.length || group.grade_labels.length || group.events.length || group.scope; }), level.value) };
       }).filter(function (day) { return day.events.length || day.grades || day.grade_labels.length || day.age_groups.length || day.eligibility_groups.length; });
     }
     function renderDays() {
@@ -621,42 +650,48 @@
       dates.forEach(function (date, i) {
         var state = dayState[date] || { events: [], grades: "", gradeLabels: [], ageGroups: [], groups: [] };
         dayState[date] = state;
-        state.boxes = TL_EVENTS.map(function (name, k) {
-          var box = el("input", { type: "checkbox", id: "tl-ev-" + i + "-" + k, value: name });
-          box.checked = state.events.indexOf(name) >= 0;
-          return { name: name, box: box, node: el("label", { class: "tl-choice" }, [box, el("span", { text: name })]) };
-        });
         var groupHolder = el("div");
         var addGroup = el("button", { type: "button", class: "ghost tl-add-group", text: "+ 나이대별 급수 추가", onclick: function () {
           if (state.groups.length >= 40) return;
-          readDays(); state.groups.push({ age_groups: [], grade_labels: [] }); paintGroups(); updatePreview();
+          readDays(); state.groups.push({ scope: null, target: null, events: state.events.slice(), age_groups: [], grade_labels: [] }); paintGroups(); updatePreview();
         } });
         function paintGroups() {
           groupHolder.textContent = "";
           state.groups.forEach(function (group, index) {
-            group.ageChoice = tlMultiChoice("나이대", TL_AGES, group.age_groups, updatePreview);
-            group.gradeChoice = tlMultiChoice("급수", TL_GRADES, group.grade_labels, updatePreview);
+            group.ageChoice = tlMultiChoice("나이대", TL_AGES, group.age_groups, updatePreview, "age");
+            group.gradeChoice = tlMultiChoice("급수", TL_GRADES, group.grade_labels, updatePreview, "grade");
+            group.scopeInput = el("select", { "aria-label": "참가 구분" }, optionsOf(window.TournamentOptions.scopes, "공통 (대회 규모 따름)"));
+            group.scopeInput.value = group.scope || "";
+            group.targetInput = el("input", { type: "text", maxlength: "200", "aria-label": "참가 대상", placeholder: "예: 대전시 동호인 (선택)", value: group.target || "" });
+            group.eventBoxes = TL_EVENTS.map(function (name) {
+              var box = el("input", { type: "checkbox" }); box.checked = group.events.indexOf(name) >= 0;
+              return { name: name, box: box, node: el("label", { class: "tl-choice" }, [box, el("span", { text: name })]) };
+            });
             groupHolder.appendChild(el("div", { class: "tl-group-editor" }, [
               el("div", { class: "tl-group-header" }, [el("b", { text: "나이대별 급수 " + (index + 1) }),
                 el("button", { type: "button", class: "ghost small", text: "묶음 삭제", onclick: function () {
                   readDays(); state.groups.splice(index, 1); paintGroups(); updatePreview();
-                } })]), group.ageChoice.node, group.gradeChoice.node,
+                } })]),
+              el("label", { text: "참가 구분" }), group.scopeInput,
+              el("label", { text: "참가 대상 (선택)" }), group.targetInput,
+              el("fieldset", { class: "tl-options" }, [el("legend", { text: "종목 (복수 선택 · 선택사항)" }),
+                el("div", { class: "tl-choices" }, group.eventBoxes.map(function (b) { return b.node; }))]),
+              group.ageChoice.node, group.gradeChoice.node,
             ]));
           });
           addGroup.disabled = state.groups.length >= 40;
         }
         paintGroups();
         var legacy = null;
-        if (state.grades || state.gradeLabels.length || state.ageGroups.length) {
-          legacy = el("div", { class: "tl-legacy" }, [el("p", { class: "sub", text: "기존 공통 안내: " + [state.grades, state.ageGroups.join(" · "), state.gradeLabels.join(" · ")].filter(Boolean).join(" / ") }),
+        if (state.grades || state.gradeLabels.length || state.ageGroups.length || state.events.length) {
+          legacy = el("div", { class: "tl-legacy" }, [el("p", { class: "sub", text: "기존 공통 안내: " + [state.grades, state.events.join(" · "), window.TournamentOptions.sorted(state.ageGroups, "age").join(" · "), window.TournamentOptions.sorted(state.gradeLabels, "grade").join(" · ")].filter(Boolean).join(" / ") }),
             el("button", { type: "button", class: "ghost small", text: "기존 안내 삭제", onclick: function () {
-              state.grades = ""; state.gradeLabels = []; state.ageGroups = []; legacy.remove(); updatePreview();
+              state.grades = ""; state.gradeLabels = []; state.ageGroups = []; state.events = []; legacy.remove(); updatePreview();
             } })]);
         }
         daysHolder.appendChild(el("div", { class: "tl-day", "data-date": date }, [
           el("b", { text: date + " (" + ["일", "월", "화", "수", "목", "금", "토"][new Date(date + "T00:00:00Z").getUTCDay()] + ")" }),
-          el("div", { class: "tl-choices", style: "margin:12px 0" }, state.boxes.map(function (x) { return x.node; })),
-          el("p", { class: "sub", text: "같은 급수로 출전하는 나이대를 한 묶음으로 선택해 주세요. 예: 20·30대 → A, B, D3 / 40·50대 → D4, E4. 급수는 직접 추가할 수 있어요." }),
+          el("p", { class: "sub", text: "참가 구분·종목·나이대·급수가 같은 항목을 한 묶음으로 입력해 주세요. 같은 날 전국/지역을 따로 넣을 수 있고, 묶음마다 남복·여복·혼복을 다르게 선택할 수 있어요. 나이대와 급수는 자동 정렬됩니다." }),
           legacy, groupHolder, addGroup,
         ]));
       });
@@ -694,7 +729,18 @@
     var published = el("input", { type: "checkbox", id: "tl-published" });
     var feedback = el("div");
     var formTitle = el("h2", { text: "대회 등록" });
-    var save = el("button", { type: "button", text: "등록", onclick: submit });
+    var serverReady = false, serverFeedback = el("div"), serverRetry = el("button", { type: "button", class: "ghost small", text: "저장 기능 다시 확인", hidden: true, onclick: checkServer });
+    var save = el("button", { type: "button", text: "등록", disabled: true, onclick: submit });
+    async function checkServer() {
+      serverReady = false; save.disabled = true; serverRetry.hidden = true;
+      serverFeedback.textContent = "저장 기능을 확인하고 있어요…";
+      try {
+        var result = await sb.rpc("admin_get_tournament_listing_features");
+        if (result.error) throw result.error;
+        if (!result.data || result.data.version < 4 || !result.data.target) throw {code:"PGRST202"};
+        serverReady = true; serverFeedback.textContent = ""; save.disabled = false;
+      } catch(error) {serverFeedback.textContent = tournamentSaveMessage(error); serverRetry.hidden = false;}
+    }
     var cancel = el("button", { type: "button", class: "ghost", text: "수정 취소", style: "display:none", onclick: function () { loadForm(null); } });
     var previewHost = el("div"), previewState = el("p", { class: "tl-preview-state" });
     function updatePreview() {
@@ -708,14 +754,85 @@
         poster_src: posterPreview.hidden ? null : posterPreview.getAttribute("src"), days: collectDays(),
       });
     }
+    var importInput = el("textarea", { rows: "8", maxlength: "50000", "aria-label": "요일 배정표 원문", placeholder: "대회 요강의 요일 배정표를 그대로 붙여넣어 주세요.\n예: 12월 26일 (토요일)\n전국 및 대전시 동호인\n70대 A, B (혼복, 남복, 여복)" });
+    var importYear = el("input", { type: "number", min: "1", max: "9999", "aria-label": "배정표 연도", value: todayKst().slice(0,4) });
+    var importMode = el("select", { "aria-label": "배정표 적용 방법" }, [
+      el("option", { value: "append", text: "기존 항목에 추가 (중복 정리)" }), el("option", { value: "replace", text: "읽은 날짜의 참가 항목 교체" }),
+    ]);
+    var importOriginal = el("input", { type: "checkbox", id: "tl-import-original" }); importOriginal.checked = true;
+    var importFeedback = el("div"), importReview = el("div"), importResult = null, importSnapshot = null;
+    var importApply = el("button", { type: "button", class: "ghost", text: "입력칸에 적용", disabled: true, onclick: applyImport });
+    var importAcknowledged = el("input", { type: "checkbox", id: "tl-import-ack" });
+    var importAcknowledgement = el("label", { class: "tl-import-check", hidden: true }, [importAcknowledged, el("span", { text: "확인이 필요한 안내를 읽었어요. 적용 후 해당 항목을 확인할게요." })]);
+    function invalidateImport() { importResult = null; importSnapshot = null; importApply.disabled = true; importReview.textContent = ""; importFeedback.textContent = "원문이나 연도를 바꿨다면 다시 읽어 주세요."; importAcknowledgement.hidden = true; }
+    [importInput, importYear].forEach(function(input){input.addEventListener("input", invalidateImport);});
+    function reviewImport() {
+      importFeedback.textContent = ""; importReview.textContent = ""; importAcknowledged.checked = false;
+      importResult = window.TournamentImport.parse(importInput.value, {year: Number(importYear.value), commonScope: level.value});
+      importSnapshot = {text:importInput.value, year:importYear.value};
+      importResult.errors.forEach(function(text){importFeedback.appendChild(message(text));});
+      if (importResult.days.length) {
+        var count = importResult.days.reduce(function(n,day){return n+day.eligibility_groups.length;},0);
+        importReview.appendChild(el("p", { class: "sub", text: importResult.recognized + "개 연령 행을 읽어 " + count + "개 묶음으로 정리했어요. 아직 입력칸이나 서버에는 반영되지 않았어요." }));
+        importResult.days.forEach(function(day){
+          var block = el("section", { class: "tl-import-day" }, [el("b", { text: day.date })]);
+          if (!day.eligibility_groups.length) block.appendChild(el("p", { class: "sub", text: "읽은 참가 항목이 없어요. 기존 항목은 유지해요." }));
+          else {
+            var table = el("table", { class: "tl-import-table" }, [el("thead", {}, [el("tr", {}, ["구분 / 참가 대상","나이대","급수","종목"].map(function(label){return el("th",{text:label});}))])]);
+            var body = el("tbody");
+            day.eligibility_groups.forEach(function(group){body.appendChild(el("tr",{},[
+              el("td",{"data-label":"구분 / 참가 대상",text:[group.scope || "공통 (확인 필요)",group.target].filter(Boolean).join(" / ")}),
+              el("td",{"data-label":"나이대",text:group.age_groups.join(" · ")}),el("td",{"data-label":"급수",text:group.grade_labels.join(" · ")}),el("td",{"data-label":"종목",text:group.events.join(" · ") || "미정 (확인 필요)"}),
+            ]));}); table.appendChild(body); block.appendChild(el("div",{class:"table-wrap"},[table]));
+          }
+          importReview.appendChild(block);
+        });
+      }
+      if (importResult.warnings.length) importReview.appendChild(el("div", {class:"tl-import-warnings"},[
+        el("b",{text:"확인이 필요한 내용"}),el("ul",{},importResult.warnings.map(function(warning){return el("li",{text:(warning.date ? warning.date+" · " : "")+warning.message+(warning.line ? " — "+warning.line : "")});})),
+      ]));
+      importAcknowledgement.hidden = !importResult.warnings.length;
+      importApply.disabled = !!importResult.errors.length || (!!importResult.warnings.length && !importAcknowledged.checked);
+    }
+    importAcknowledged.addEventListener("change",function(){importApply.disabled = !importResult || !!importResult.errors.length || (!!importResult.warnings.length && !importAcknowledged.checked);});
+    function applyImport() {
+      if (!importResult || !importSnapshot || importSnapshot.text !== importInput.value || importSnapshot.year !== importYear.value || importResult.errors.length || (importResult.warnings.length && !importAcknowledged.checked)) return;
+      readDays(); importFeedback.textContent = "";
+      var dates = importResult.days.map(function(day){return day.date;});
+      var first = [startDate.value].concat(dates).filter(Boolean).sort()[0];
+      var last = [endDate.value || startDate.value].concat(dates).filter(Boolean).sort().slice(-1)[0];
+      if ((new Date(last)-new Date(first))/86400000 > 13) { importFeedback.appendChild(message("현재 대회 기간과 읽은 날짜를 합치면 14일을 넘어요. 대회 시작일과 종료일을 먼저 확인해 주세요.")); return; }
+      var source = importSnapshot.text.trim(), description = summary.value;
+      if (importOriginal.checked && source && description.indexOf(source) < 0) description = description.trim() + (description.trim() ? "\n\n" : "") + "[요일 배정표 원문]\n" + source;
+      if (Array.from(description).length > 50000) {importFeedback.appendChild(message("원문을 함께 넣으면 설명이 50,000자를 넘어요. 원문 추가를 끄거나 설명을 줄여 주세요."));return;}
+      var staged = [];
+      for (var i=0;i<importResult.days.length;i++) {
+        var day = importResult.days[i]; if (!day.eligibility_groups.length) continue;
+        var existing = dayState[day.date] || {events:[],grades:"",gradeLabels:[],ageGroups:[],groups:[]};
+        var groups = window.TournamentImport.compact((importMode.value === "append" ? existing.groups : []).concat(day.eligibility_groups), level.value);
+        if (groups.length>40) {importFeedback.appendChild(message(day.date+"의 묶음이 40개를 넘어요. 기존 항목과 확인해 주세요."));return;}
+        staged.push({date:day.date,existing:existing,groups:groups});
+      }
+      staged.forEach(function(item){dayState[item.date] = {events:item.existing.events,grades:item.existing.grades,gradeLabels:item.existing.gradeLabels,ageGroups:item.existing.ageGroups,groups:item.groups};});
+      startDate.value=first; endDate.value=last===first ? "" : last; summary.value=description; summary.dispatchEvent(new Event("input"));
+      renderDays(); var importStatus=importReview.querySelector("p.sub"); if(importStatus) importStatus.textContent="정리한 항목을 입력칸에 반영했어요. 서버 저장은 아직 하지 않았어요."; importFeedback.appendChild(message("입력칸과 미리보기에 적용했어요. 내용을 확인한 뒤 등록/수정 저장을 눌러 주세요.",true));
+    }
+    var importArea = el("details", {class:"tl-import-area"}, [el("summary",{text:"배정표 붙여넣기로 한 번에 입력"}),
+      el("p",{class:"sub",text:"연도와 원문을 넣고 읽은 결과를 확인해 주세요. 같은 참가 대상·급수·종목은 연령만 합쳐 정리해요. 날짜 제목만 있는 날은 항목을 추측하지 않아요."}),
+      el("label",{text:"대회 연도"}),importYear,el("label",{text:"요일 배정표 원문"}),importInput,
+      el("button",{type:"button",class:"ghost",text:"배정표 읽기",onclick:reviewImport}),importFeedback,importReview,
+      importAcknowledgement,el("label",{text:"적용 방법"}),importMode,
+      el("label",{class:"tl-import-check"},[importOriginal,el("span",{text:"참가 신청 안내를 보존하도록 원문도 설명에 함께 추가"})]),importApply,
+    ]);
     var form = el("div", { class: "card" }, [
-      formTitle,
+      formTitle, serverFeedback, serverRetry,
       el("label", { text: "대회명 (필수)" }), title,
       el("div", { class: "row" }, [field("시작일 (필수)", startDate), field("종료일 (비우면 하루)", endDate)]),
       el("label", { text: "장소 (필수)" }), venue,
-      el("div", { class: "row" }, [field("지역 (필수)", region), field("대회 규모", level)]),
+      el("div", { class: "row" }, [field("지역 (필수)", region), field("대회 규모 (공통)", level)]),
       el("label", { text: "주최" }), organizer,
-      el("label", { text: "날짜별 종목·나이대별 급수 (정보가 있는 날만 입력하세요)" }), daysHolder,
+      importArea,
+      el("label", { text: "날짜별 참가 구분·종목·나이대별 급수" }), daysHolder,
       el("div", { class: "row" }, [field("접수 시작일", regStart), field("접수 마감일", regEnd)]),
       el("label", { text: "참가비" }), fee,
       el("label", { text: "설명" }), summary, summaryCount,
@@ -738,6 +855,8 @@
 
     function loadForm(t) {
       editing = t;
+      importYear.value = t ? t.start_date.slice(0,4) : todayKst().slice(0,4);
+      importInput.value=""; importResult=null; importSnapshot=null; importReview.textContent=""; importFeedback.textContent=""; importApply.disabled=true; importAcknowledgement.hidden=true;
       title.value = t ? t.title : ""; startDate.value = t ? t.start_date : "";
       endDate.value = t && t.end_date !== t.start_date ? t.end_date : "";
       venue.value = t ? t.venue : ""; region.value = t ? t.region : ""; level.value = t && t.level ? t.level : "";
@@ -757,11 +876,11 @@
       }
       dayState = {};
       ((t && t.days) || []).forEach(function (d) {
-        var groups = (d.eligibility_groups || []).map(function (group) { return { age_groups: group.age_groups.slice(), grade_labels: group.grade_labels.slice() }; });
+        var groups = (d.eligibility_groups || []).map(function (group) { return { scope: group.scope || null, target: group.target || null, events: (group.events || d.events || []).slice(), age_groups: group.age_groups.slice(), grade_labels: group.grade_labels.slice() }; });
         var labels = d.grade_labels || [], ages = d.age_groups || [];
         // 기존 공통 나이대·급수가 모두 있는 날은 한 묶음으로 옮긴다. 한쪽만 있으면 기존 안내를 유지한다.
-        if (!groups.length && labels.length && ages.length) { groups.push({ age_groups: ages.slice(), grade_labels: labels.slice() }); labels = []; ages = []; }
-        dayState[d.date] = { boxes: [], events: d.events || [], grades: d.grades || "", gradeLabels: labels, ageGroups: ages, groups: groups };
+        if (!groups.length && labels.length && ages.length) { groups.push({ scope: null, events: (d.events || []).slice(), age_groups: ages.slice(), grade_labels: labels.slice() }); labels = []; ages = []; }
+        dayState[d.date] = { boxes: [], events: groups.length ? [] : (d.events || []), grades: d.grades || "", gradeLabels: labels, ageGroups: ages, groups: window.TournamentOptions.groups(groups, level.value) };
       });
       renderDays();
       published.checked = !!(t && t.is_published);
@@ -772,6 +891,7 @@
     }
     async function submit() {
       feedback.textContent = "";
+      if (!serverReady) {feedback.appendChild(message("저장 기능을 먼저 확인해 주세요.")); return;}
       var t = title.value.trim(), v = venue.value.trim();
       if (!t || !startDate.value || !v || !region.value) { feedback.appendChild(message("대회명, 시작일, 장소, 지역은 꼭 입력해 주세요.")); return; }
       if (endDate.value && endDate.value < startDate.value) { feedback.appendChild(message("종료일은 시작일과 같거나 뒤여야 해요.")); return; }
@@ -809,12 +929,14 @@
         }
         await renderTournaments(content);
       } catch (error) {
-        feedback.appendChild(message(friendly(error) + " 입력 내용과 선택한 포스터는 유지돼요."));
-      } finally { save.disabled = false; form.inert = false; }
+        feedback.appendChild(message(tournamentSaveMessage(error) + " 입력 내용과 선택한 포스터는 유지돼요."));
+        if (error && error.code) feedback.appendChild(el("details", {class:"tl-error-details"},[el("summary",{text:"오류 코드 확인"}),el("code",{text:String(error.code)})]));
+      } finally { save.disabled = !serverReady; form.inert = false; }
     }
 
     list.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
-    var result = await sb.rpc("admin_get_tournament_listings", { p_limit: 200 });
+    var results = await Promise.all([sb.rpc("admin_get_tournament_listings", { p_limit: 200 }), checkServer()]);
+    var result = results[0];
     list.textContent = "";
     if (result.error) { list.appendChild(message(friendly(result.error))); return; }
     var items = result.data || [];
@@ -829,7 +951,7 @@
         if (r.error) { toggle.disabled = false; list.insertBefore(message(friendly(r.error)), list.firstChild); return; }
         renderTournaments(content);
       } });
-      var meta = [t.venue + " (" + t.region + ")", t.level, (t.days || []).length ? (t.days.length + "일 종목 입력됨") : null, t.reg_end ? "접수 마감 " + t.reg_end : null].filter(Boolean).join(" · ");
+      var meta = [t.venue + " (" + t.region + ")", window.TournamentOptions.scopeLabels(t).join(" · "), (t.days || []).length ? (t.days.length + "일 종목 입력됨") : null, t.reg_end ? "접수 마감 " + t.reg_end : null].filter(Boolean).join(" · ");
       card.appendChild(el("div", { style: "border-top:1px solid var(--line);padding:12px 0" }, [
         el("div", { class: "row" }, [el("span", { class: "chip " + st[0], text: st[1] }), el("b", { text: t.title })]),
         el("p", { class: "sub", style: "margin:4px 0", text: tlDays(t) + " · " + meta }),
