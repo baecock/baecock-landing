@@ -77,8 +77,8 @@
 
   // ---- 로그인
   function renderLogin(notice) {
-    var email = el("input", { type: "email", autocomplete: "username", required: true });
-    var password = el("input", { type: "password", autocomplete: "current-password", required: true });
+    var email = el("input", { type: "email", id: "login-email", placeholder: "admin@example.com", autocomplete: "username", required: true });
+    var password = el("input", { type: "password", id: "login-password", placeholder: "비밀번호를 입력하세요", autocomplete: "current-password", required: true });
     var box = el("div");
     var submit = el("button", { type: "submit", text: "로그인" });
     var form = el("form", { class: "card login", onsubmit: async function (event) {
@@ -90,12 +90,14 @@
       if (result.error) { box.appendChild(message(friendly(result.error))); submit.disabled = false; return; }
       await afterPassword();
     } }, [
-      el("h1", { text: "배콕 관리" }),
+      el("div", { class: "login-brand" }, [brandLogo(), el("span", { class: "eyebrow", text: "ADMIN CONSOLE" })]),
+      el("h1", { text: "운영자 로그인" }), el("p", { class: "sub", text: "배콕 서비스 관리를 시작하세요." }),
       notice, box,
-      el("label", { text: "이메일" }), email,
-      el("label", { text: "비밀번호" }), password,
+      el("label", { for: "login-email", text: "이메일" }), email,
+      el("label", { for: "login-password", text: "비밀번호" }), password,
       el("div", { class: "row", style: "margin-top:16px" }, [submit]),
     ]);
+    form.appendChild(el("p", { class: "login-footnote", text: "관리자 계정으로만 로그인할 수 있어요." }));
     show([form]);
   }
 
@@ -185,22 +187,69 @@
     return label;
   }
 
+  var PAGE_HINTS = {
+    dashboard: "배콕의 오늘을 한눈에 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
+    members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
+    notices: "앱에 표시할 공지를 작성하고 게시 기간을 관리하세요.", tournaments: "대회 일정과 참가 정보를 등록하세요.",
+    news: "배드민턴 뉴스와 노출 제외 규칙을 관리하세요.", notif_kinds: "상황별 알림 문구와 발송 여부를 설정하세요.",
+    notif_send: "받는 사람과 내용을 확인한 뒤 운영 알림을 보내세요.", appstatus: "서비스 점검, 앱 버전, 홈 소식을 관리하세요.",
+    ads: "광고가 표시되는 위치와 간격을 설정하세요.", reviewer: "앱 심사를 위한 로그인 허용 여부를 관리하세요.",
+    server: "서버 사용량과 자동 작업의 실행 상태를 확인하세요."
+  };
+  var ICON_PATHS = {
+    dashboard: ["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    reports: ["M12 3 2 21h20L12 3Z", "M12 9v5 M12 17h.01"],
+    members: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-3.87", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 3.13a4 4 0 0 1 0 7.75"],
+    clubs: ["M3 21V7l9-4 9 4v14H3Z M9 21v-7h6v7 M7 9h.01 M17 9h.01"],
+    notices: ["M3 10v4h4l12 5V5L7 10H3Z M7 14l2 7h4l-2-5"],
+    tournaments: ["M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M8 14h2 M14 14h2 M8 18h2"],
+    news: ["M4 3h16v18H4z M8 7h8 M8 11h8 M8 15h3 M8 18h8"],
+    notif_kinds: ["M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4"],
+    notif_send: ["m22 2-7 20-4-9-9-4L22 2Z M11 13 22 2"],
+    appstatus: ["M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z M10 18h4"],
+    ads: ["M3 5h18v14H3z M3 10h18 M8 10v9"],
+    reviewer: ["M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z m-4 9 3 3 5-6"],
+    server: ["M3 3h18v7H3z M3 14h18v7H3z M7 6.5h.01 M7 17.5h.01 M11 6.5h6 M11 17.5h6"],
+    arrow: ["M5 12h14 m-5-5 5 5-5 5"], refresh: ["M20 7v5h-5 M4 17v-5h5 M6 6a8 8 0 0 1 14 6 M4 12a8 8 0 0 0 14 6"],
+    check: ["m5 12 4 4L19 6"], menu: ["M4 6h16 M4 12h16 M4 18h16"], logout: ["M9 3H3v18h6 M9 12h12 m-4-4 4 4-4 4"]
+  };
+  function icon(name) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    Object.entries({ viewBox: "0 0 24 24", width: "20", height: "20", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false", class: "icon" }).forEach(function (a) { svg.setAttribute(a[0], a[1]); });
+    (ICON_PATHS[name] || ICON_PATHS.dashboard).forEach(function (d) { var path = document.createElementNS(svg.namespaceURI, "path"); path.setAttribute("d", d); svg.appendChild(path); });
+    return svg;
+  }
+  function brandLogo() { return el("img", { class: "brand-logo", src: "../../assets/icons/baeKOK_logo_cropped_mono.png", alt: "배콕", width: "120", height: "25" }); }
+  function navGroup(tab) { return NAV.find(function (g) { return g.items.some(function (item) { return item[0] === tab; }); }).group; }
+
   function renderApp(tab) {
-    var content = el("div", { class: "page" });
-    var side = el("aside", { class: "side" }, [el("div", { class: "brand" }, [el("b", { text: "배콕" }), el("span", { text: "관리" })])]);
-    var nav = el("nav", { "aria-label": "관리 메뉴" });
+    var content = el("div", { class: "page", id: "page-content", tabindex: "-1" });
+    var nav = el("nav", { "aria-label": "관리 메뉴", id: "admin-nav" });
+    var side = el("aside", { class: "side" });
+    var menuButton = el("button", { type: "button", class: "menu-toggle ghost", "aria-expanded": "false", "aria-controls": "admin-nav", onclick: function () {
+      var expanded = menuButton.getAttribute("aria-expanded") !== "true";
+      menuButton.setAttribute("aria-expanded", String(expanded)); side.classList.toggle("expanded", expanded);
+    } }, [icon("menu"), el("span", { text: "메뉴" })]);
+    side.appendChild(el("div", { class: "side-head" }, [
+      el("button", { type: "button", class: "brand", "aria-label": "배콕 관리 현황판", onclick: function () { renderApp("dashboard"); } }, [brandLogo(), el("span", { class: "brand-caption", text: "ADMIN CONSOLE" })]), menuButton
+    ]));
     NAV.forEach(function (g) {
-      nav.appendChild(el("div", { class: "nav-group", text: g.group }));
+      var group = el("div", { class: "nav-section" }, [el("div", { class: "nav-group", text: g.group })]);
       g.items.forEach(function (item) {
-        nav.appendChild(el("button", { type: "button", id: "nav-" + item[0], class: "nav-item" + (tab === item[0] ? " on" : ""), onclick: function () { renderApp(item[0]); } }, [
-          el("span", { text: item[1] }), el("em", { class: "badge", id: "badge-" + item[0] }),
+        group.appendChild(el("button", { type: "button", id: "nav-" + item[0], "aria-current": tab === item[0] ? "page" : null, class: "nav-item" + (tab === item[0] ? " on" : ""), onclick: function () { renderApp(item[0]); document.getElementById("page-title").focus(); } }, [
+          icon(item[0]), el("span", { class: "nav-label", text: item[1] }), el("em", { class: "badge", id: "badge-" + item[0] }),
         ]));
       });
+      nav.appendChild(group);
     });
     side.appendChild(nav);
-    side.appendChild(el("div", { class: "side-foot" }, [el("button", { type: "button", class: "ghost", text: "로그아웃", onclick: function () { logout(); } })]));
-    var main = el("section", { class: "main" }, [el("header", { class: "top" }, [el("h1", { text: navLabel(tab) })]), content]);
-    show([el("div", { class: "shell" }, [side, main])]);
+    side.appendChild(el("div", { class: "side-foot" }, [el("div", { class: "admin-profile" }, [el("span", { class: "admin-avatar", text: "B" }), el("div", {}, [el("b", { text: "배콕 운영자" }), el("span", { text: "서비스 관리" })])]), el("button", { type: "button", class: "ghost logout", onclick: function () { logout(); } }, [icon("logout"), "로그아웃"])]));
+    var date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "long" }).format(new Date());
+    var main = el("section", { class: "main" }, [el("header", { class: "top" }, [
+      el("div", { class: "top-heading" }, [el("div", { class: "breadcrumb", text: "관리 / " + navGroup(tab) }), el("h1", { id: "page-title", tabindex: "-1", text: navLabel(tab) }), el("p", { class: "page-hint", text: PAGE_HINTS[tab] })]),
+      el("div", { class: "top-meta" }, [el("span", { class: "top-date", text: date }), el("span", { class: "admin-tag", text: "운영 관리" })])
+    ]), content]);
+    show([el("a", { class: "skip-link", href: "#page-content", text: "본문으로 바로가기" }), el("div", { class: "shell" }, [side, main])]);
     root.className = "app";
     updateBadges();
     if (tab === "dashboard") renderDashboard(content);
@@ -227,78 +276,105 @@
 
   // 메뉴 옆 숫자: 대기 신고 건수, 서버 한도 80% 이상 경고.
   async function updateBadges() {
-    var summary = await sb.rpc("admin_get_summary");
-    if (!summary.error && summary.data && summary.data.pending_reports > 0) setBadge("reports", String(summary.data.pending_reports), "bad");
-    var status = await sb.rpc("admin_get_server_status");
-    if (!status.error && status.data && worstUsage(status.data) >= 80) setBadge("server", "!", "warn");
+    try {
+      var results = await Promise.all([sb.rpc("admin_get_summary"), sb.rpc("admin_get_server_status")]);
+      var summary = results[0], status = results[1];
+      setBadge("reports", !summary.error && summary.data && summary.data.pending_reports > 0 ? String(summary.data.pending_reports) : "", "bad");
+      setBadge("server", !status.error && status.data && worstUsage(status.data) >= 80 ? "!" : "", "warn");
+    } catch (_) { /* Page content presents errors; stale badges must not imply current status. */
+      setBadge("reports", ""); setBadge("server", "");
+    }
   }
 
   // ---- 현황판: 지금 처리할 일과 운영 현황을 한눈에(2026-12-03)
-  function goCard(title, rightText, onOpen) {
-    return el("div", { class: "row", style: "justify-content:space-between;border-top:1px solid var(--line);padding:10px 0" }, [
-      el("div", {}, [el("b", { text: title })]), el("div", { class: "row" }, [rightText ? el("span", { class: "sub", text: rightText }) : null, onOpen ? el("button", { type: "button", class: "ghost small", text: "열기", onclick: onOpen }) : null]),
+  function goCard(title, rightText, onOpen, iconName) {
+    return el("button", { type: "button", class: "go-card", onclick: onOpen }, [
+      el("span", { class: "row-icon" }, [icon(iconName || "arrow")]),
+      el("span", { class: "go-copy" }, [el("b", { text: title }), rightText ? el("span", { text: rightText }) : null]), icon("arrow")
     ]);
+  }
+  function panelHeading(title, caption, action) {
+    return el("div", { class: "panel-heading" }, [el("div", {}, [el("h2", { text: title }), caption ? el("p", { class: "sub", text: caption }) : null]), action]);
   }
   async function renderDashboard(content) {
     content.textContent = "";
-    content.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
-    var res = await Promise.all([
-      sb.rpc("admin_get_summary"), sb.rpc("admin_get_reports", { p_status: "pending", p_limit: 5 }), sb.rpc("admin_get_server_status"),
-      sb.rpc("admin_get_app_notices", { p_limit: 50 }), sb.rpc("admin_get_tournament_listings", { p_limit: 200 }), sb.rpc("admin_get_ad_settings"),
-    ]);
+    content.appendChild(el("p", { class: "loading sub", role: "status", text: "운영 현황을 불러오고 있어요…" }));
+    var res;
+    try {
+      res = await Promise.all([
+        sb.rpc("admin_get_summary"), sb.rpc("admin_get_reports", { p_status: "pending", p_limit: 5 }), sb.rpc("admin_get_server_status"),
+        sb.rpc("admin_get_app_notices", { p_limit: 50 }), sb.rpc("admin_get_tournament_listings", { p_limit: 200 }), sb.rpc("admin_get_ad_settings"),
+      ]);
+    } catch (error) {
+      content.textContent = ""; content.appendChild(message(friendly(error)));
+      content.appendChild(el("button", { type: "button", class: "ghost", text: "다시 불러오기", onclick: function () { renderDashboard(content); } })); return;
+    }
+    if (!content.isConnected) return;
     content.textContent = "";
     var summary = res[0];
-    if (summary.error) { content.appendChild(message(friendly(summary.error))); return; }
-    var s = summary.data;
-    var tiles = el("div", { class: "stats" });
-    [["가입자", s.members, null], ["최근 7일 가입", s.new_members_7d, null], ["동호회", s.clubs, null], ["대기 신고", s.pending_reports, s.pending_reports > 0 ? "reports" : null]].forEach(function (item) {
-      var tile = el("div", { class: "card stat" + (item[2] ? " alert" : ""), onclick: item[2] ? function () { renderApp(item[2]); } : null }, [el("b", { text: String(item[1]) }), el("span", { text: item[0] })]);
-      tiles.appendChild(tile);
+    if (summary.error || !summary.data) { content.appendChild(message(friendly(summary.error))); content.appendChild(el("button", { type: "button", class: "ghost", text: "다시 불러오기", onclick: function () { renderDashboard(content); } })); return; }
+    var s = summary.data, status = res[2], reports = res[1];
+    var usageWarning = !status.error && status.data && worstUsage(status.data) >= 80;
+    var incomplete = res.some(function (r) { return r.error; }) || !status.data;
+    var refresh = el("button", { type: "button", class: "ghost refresh", onclick: function () { renderDashboard(content); updateBadges(); } }, [icon("refresh"), "새로고침"]);
+    content.appendChild(el("div", { class: "dashboard-intro" }, [
+      el("div", {}, [el("span", { class: "eyebrow", text: "OVERVIEW" }), el("h2", { text: "오늘의 운영 현황" }), el("p", { class: "sub", text: "마지막 확인 " + kstLabel(new Date().toISOString()) + " · 한국 시간" })]), refresh
+    ]));
+    var tiles = el("div", { class: "stats dashboard-stats" });
+    [["전체 가입자", s.members, "members", "누적 가입 회원", "명"], ["최근 7일 가입", s.new_members_7d, "members", "최근 일주일 신규 가입", "명"], ["운영 동호회", s.clubs, "clubs", "등록된 전체 동호회", "개"], ["대기 신고", s.pending_reports, "reports", s.pending_reports > 0 ? "확인이 필요한 신고가 있어요" : "대기 중인 신고가 없어요", "건"]].forEach(function (item) {
+      tiles.appendChild(el("button", { type: "button", class: "card stat metric" + (item[2] === "reports" && s.pending_reports > 0 ? " alert" : ""), onclick: function () { renderApp(item[2]); } }, [
+        el("span", { class: "metric-label" }, [el("span", { text: item[0] }), icon(item[2])]),
+        el("span", { class: "metric-value" }, [el("b", { text: Number(item[1] || 0).toLocaleString("ko-KR") }), el("span", { text: item[4] })]),
+        el("span", { class: "metric-foot" }, [el("span", { text: item[3] }), icon("arrow")])
+      ]));
     });
     content.appendChild(tiles);
-
-    // 지금 처리할 일
-    var todo = el("div", { class: "card" }, [el("h2", { text: "지금 처리할 일" })]);
-    var reports = res[1];
+    content.appendChild(el("div", { class: "overview-note" + (usageWarning || incomplete ? " attention" : "") }, [icon(usageWarning || incomplete || s.pending_reports > 0 ? "reports" : "check"), el("div", {}, [
+      el("b", { text: incomplete ? "일부 운영 정보를 확인하지 못했어요" : usageWarning ? "서버 사용량을 확인해 주세요" : s.pending_reports > 0 ? "대기 신고 " + s.pending_reports + "건을 확인해 주세요" : "대기 신고와 서버 용량 경고가 없어요" }),
+      el("p", { text: incomplete ? "아래 항목을 확인하거나 새로고침으로 다시 불러오세요." : usageWarning ? "설정된 서버 한도의 80% 이상을 사용하고 있어요." : "신고 처리와 콘텐츠 관리, 서비스 설정을 여기에서 시작하세요." })
+    ])]));
+    var todo = el("div", { class: "card dashboard-panel" }, [panelHeading("지금 처리할 일", "최근 접수된 대기 신고", el("button", { type: "button", class: "text-button", text: "전체 보기 →", onclick: function () { renderApp("reports"); } }))]);
     if (reports.error) todo.appendChild(message(friendly(reports.error)));
-    else if (!(reports.data || []).length) todo.appendChild(el("p", { class: "sub", text: "처리할 신고가 없어요." }));
+    else if (!(reports.data || []).length) todo.appendChild(el("div", { class: "empty-state" }, [el("span", { class: "empty-icon" }, [icon("check")]), el("b", { text: "대기 중인 신고가 없어요" }), el("p", { class: "sub", text: "새로운 신고가 접수되면 여기에 표시돼요." })]));
     else {
-      (reports.data || []).forEach(function (r) {
-        todo.appendChild(goCard(r.title || "(제목 없음)", formatDate(r.created_at), function () { renderApp("reports"); }));
-      });
-      if (s.pending_reports > (reports.data || []).length) todo.appendChild(el("p", { class: "sub", text: "그 밖에 " + (s.pending_reports - reports.data.length) + "건이 더 있어요." }));
+      (reports.data || []).forEach(function (r) { todo.appendChild(goCard(r.title || "제목 없는 신고", (REASONS[r.reason] || "신고 접수") + " · " + kstLabel(r.created_at), function () { renderApp("reports"); }, "reports")); });
+      if (s.pending_reports > reports.data.length) todo.appendChild(el("p", { class: "sub", text: "외 " + (s.pending_reports - reports.data.length) + "건의 신고가 기다리고 있어요." }));
     }
-    var status = res[2];
-    if (!status.error && status.data && worstUsage(status.data) >= 80) {
-      todo.appendChild(el("div", { class: "msg warn", text: "서버 사용량이 무료 한도의 " + Math.round(worstUsage(status.data)) + "%예요. 서버 메뉴에서 확인해 주세요." }));
-    }
-    content.appendChild(todo);
-
-    // 운영 현황
-    var ops = el("div", { class: "card" }, [el("h2", { text: "운영 현황" })]);
+    var ops = el("div", { class: "card dashboard-panel" }, [panelHeading("콘텐츠 운영", "앱에 표시되는 콘텐츠와 광고")]);
     var notices = res[3];
     if (notices.error) ops.appendChild(message(friendly(notices.error)));
     else {
       var live = 0, soon = 0;
       (notices.data || []).forEach(function (n) { var st = noticeStatus(n)[0]; if (st === "live") live++; else if (st === "soon") soon++; });
-      ops.appendChild(goCard("공지", "표시 중 " + live + "건 · 예정 " + soon + "건", function () { renderApp("notices"); }));
+      ops.appendChild(goCard("앱 공지", "표시 중 " + live + "건 · 예정 " + soon + "건", function () { renderApp("notices"); }, "notices"));
     }
     var tours = res[4];
     if (tours.error) ops.appendChild(message(friendly(tours.error)));
     else {
-      var today = todayKst();
-      var shown = (tours.data || []).filter(function (t) { return t.is_published && t.end_date >= today; }).length;
-      ops.appendChild(goCard("대회 일정", shown ? "앱에 표시 중 " + shown + "건" : "게시된 대회 없음 — 홈 '다가오는 대회'는 숨겨져 있어요", function () { renderApp("tournaments"); }));
+      var shown = (tours.data || []).filter(function (t) { return t.is_published && t.end_date >= todayKst(); }).length;
+      ops.appendChild(goCard("대회 일정", shown ? "앱에 표시 중 " + shown + "건" : "게시된 다가오는 대회가 없어요", function () { renderApp("tournaments"); }, "tournaments"));
     }
     var ads = res[5];
     if (ads.error) ops.appendChild(message(friendly(ads.error)));
     else {
       var off = (ads.data || []).filter(function (a) { return a.enabled === false; });
       var allOff = off.some(function (a) { return a.key === "all"; });
-      ops.appendChild(goCard("광고", allOff ? "전체 꺼짐" : (off.length ? off.length + "곳 꺼짐" : "모두 켜짐"), function () { renderApp("ads"); }));
-      if (allOff) ops.appendChild(el("div", { class: "msg warn", text: "광고 전체가 꺼져 있어요." }));
+      ops.appendChild(goCard("광고 노출", allOff ? "전체 꺼짐" : off.length ? off.length + "곳 꺼짐" : "모두 켜짐", function () { renderApp("ads"); }, "ads"));
     }
-    content.appendChild(ops);
+    content.appendChild(el("div", { class: "dashboard-grid" }, [todo, ops]));
+    var server = el("div", { class: "card dashboard-panel" }, [panelHeading("서버 사용량", "관리페이지에 설정된 한도 기준", el("button", { type: "button", class: "text-button", text: "자세히 →", onclick: function () { renderApp("server"); } }))]);
+    if (status.error || !status.data) server.appendChild(message("서버 사용량을 불러오지 못했어요. 새로고침해 주세요."));
+    else LIMITS.forEach(function (item) {
+      var used = item.used(status.data), percent = used100(item, status.data);
+      server.appendChild(el("div", { class: "dashboard-usage" }, [
+        el("div", { class: "usage-label" }, [el("b", { text: item.label }), el("span", { text: percent.toFixed(1) + "%" })]),
+        el("div", { class: "usage-track", role: "meter", "aria-label": item.label, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.min(100, percent).toFixed(1), "aria-valuetext": formatUsage(item, used) + " / " + formatUsage(item, item.limit) }, [el("div", { class: "usage-fill " + usageLevel(percent), style: "width:" + Math.min(100, Math.max(0, percent)) + "%" })]),
+        el("span", { class: "sub", text: formatUsage(item, used) + " / " + formatUsage(item, item.limit) })
+      ]));
+    });
+    var shortcuts = el("div", { class: "card dashboard-panel shortcuts" }, [panelHeading("빠른 작업", "자주 쓰는 운영 메뉴")]);
+    [["notices", "공지 작성", "회원에게 전달할 앱 공지"], ["tournaments", "대회 등록", "새로운 대회 일정과 참가 정보"], ["notif_send", "알림 보내기", "전체 또는 선택한 회원에게 안내"], ["appstatus", "앱 상태 관리", "점검 일정과 업데이트 설정"]].forEach(function (item) { shortcuts.appendChild(goCard(item[1], item[2], function () { renderApp(item[0]); }, item[0])); });
+    content.appendChild(el("div", { class: "dashboard-grid" }, [server, shortcuts]));
   }
 
   // ---- 회원 정지·해제 패널(가입자 목록과 신고 상세에서 같이 쓴다)
@@ -1659,13 +1735,13 @@
 
   // ---- 신고
   async function renderReports(content, status) {
-    var select = el("select", { onchange: function () { renderReports(content, select.value); } },
+    var select = el("select", { "aria-label": "신고 처리 상태", onchange: function () { renderReports(content, select.value); } },
       [["pending", "대기"], ["resolved", "처리 완료"], ["dismissed", "문제없음"], ["all", "전체"]].map(function (item) {
         return el("option", { value: item[0], selected: item[0] === status, text: item[1] });
       }));
     var list = el("div", {}, [el("p", { class: "sub", text: "불러오는 중…" })]);
     content.textContent = "";
-    content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [el("h2", { text: "신고", style: "margin:0" }), select]));
+    content.appendChild(el("div", { class: "list-toolbar" }, [el("span", { class: "sub", text: "처리 상태" }), select]));
     content.appendChild(list);
     var result = await sb.rpc("admin_get_reports", { p_status: status, p_limit: 100 });
     list.textContent = "";
@@ -1814,19 +1890,19 @@
   // ---- 목록(가입자·동호회 공통): 검색 + 표 + 이전/다음
   function renderPagedList(content, cfg) {
     var state = { query: "", offset: 0 };
-    var search = el("input", { type: "search", placeholder: cfg.placeholder, maxlength: "20" });
-    var table = el("div");
+    var search = el("input", { type: "search", "aria-label": cfg.placeholder, placeholder: cfg.placeholder, maxlength: "20" });
+    var table = el("div", { class: "table-wrap" });
     var prev = el("button", { type: "button", class: "ghost", text: "이전", onclick: function () { state.offset = Math.max(0, state.offset - PAGE_SIZE); load(); } });
     var next = el("button", { type: "button", class: "ghost", text: "다음", onclick: function () { state.offset += PAGE_SIZE; load(); } });
     var pageText = el("span", { class: "sub" });
     var go = el("button", { type: "button", text: "검색", onclick: function () { state.query = search.value; state.offset = 0; load(); } });
     search.addEventListener("keydown", function (event) { if (event.key === "Enter") go.click(); });
     content.textContent = "";
-    content.appendChild(el("div", { class: "row", style: "margin-bottom:12px" }, [el("h2", { text: cfg.title, style: "margin:0" }), search, go]));
+    content.appendChild(el("div", { class: "list-toolbar" }, [el("div", { class: "search-field" }, [icon("members"), search]), go]));
     var panelHolder = el("div");
     content.appendChild(el("div", { class: "card" }, [table]));
     content.appendChild(panelHolder);
-    content.appendChild(el("div", { class: "row" }, [prev, pageText, next]));
+    content.appendChild(el("div", { class: "pagination" }, [pageText, el("div", { class: "row" }, [prev, next])]));
     content.appendChild(el("p", { class: "sub", text: cfg.note }));
 
     async function load() {

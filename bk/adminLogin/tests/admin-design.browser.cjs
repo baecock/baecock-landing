@@ -1,0 +1,113 @@
+/* No remote requests: actual HTML/CSP/styles with fixture-only Supabase. */
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+let playwright;
+try { playwright = require('playwright'); } catch (_) { playwright = require('/Users/hooni/.npm/_npx/9833c18b2d85bc59/node_modules/playwright'); }
+const site = path.resolve(__dirname, '../../..');
+const shots = process.env.ADMIN_SCREENSHOT_DIR || '/private/tmp/baecock-admin-design';
+const mock = `
+window.testState = { calls: [], loggedIn: false, failServer: false, empty: false };
+window.supabase = { createClient: () => ({
+ auth: { getSession: async () => ({data:{session: testState.loggedIn ? {} : null}}), signInWithPassword: async () => { testState.loggedIn = true; return {}; }, signOut: async () => { testState.loggedIn = false; return {}; } },
+ rpc: async (name, args) => {
+  testState.calls.push({name, args});
+  if (name === 'admin_status') return {data:{is_admin:true}};
+  if (name === 'admin_get_summary') return {data:{members:1284,new_members_7d:42,clubs:86,pending_reports:testState.empty?0:3}};
+  if (name === 'admin_get_server_status') return testState.failServer ? {error:{message:'offline'}} : {data:{db_bytes:142*1024*1024,storage:[{bucket:'photos',files:300,bytes:210*1024*1024}],mau_30d:846,push_pending:0,cron_log_rows:80,cron_log_bytes:1024}};
+  if (name === 'admin_get_reports') return {data:testState.empty?[]:[
+   {id:'r1',title:'게시글 내 반복적인 광고가 있어요',reason:'spam',target_type:'post',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-05T01:30:00Z'},
+   {id:'r2',title:'댓글 내용을 확인해 주세요',reason:'harassment',target_type:'postComment',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-05T00:12:00Z'},
+   {id:'r3',title:'동호회 소개 정보 확인 요청',reason:'other',target_type:'club',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-04T23:45:00Z'}]};
+  if (name === 'admin_list_members') return {data:{total:1,items:[{id:'m1',name:'김배콕',nickname:'오늘도 배드민턴',created_at:'2026-11-05T01:00:00Z',provider:'kakao',club_count:2,last_visit_at:'2026-12-05T01:00:00Z'}]}};
+  if (name === 'admin_list_clubs') return {data:{total:1,items:[{id:'c1',name:'배콕 배드민턴 클럽',region:'서울 강남구',president:'김배콕',member_count:42,is_public:true,join_approval_required:true,created_at:'2026-11-05T01:00:00Z',last_activity_at:'2026-12-05T01:00:00Z'}]}};
+  if (name === 'admin_get_app_notices') return {data:[{id:'n1',title:'서비스 이용 안내',body:'환영합니다.',starts_at:'2026-01-01T00:00:00Z'}]};
+  if (name === 'admin_get_tournament_listing_features') return {data:{version:4,target:true}};
+  if (name === 'admin_get_app_status') return {data:{maintenance:{enabled:false},versions:[],cards:[]}};
+  if (name === 'admin_get_reviewer_login') return {data:{enabled:false}};
+  if (name === 'admin_get_ad_intervals') return {data:{}};
+  return {data:[]};
+ }
+})};`;
+(async () => {
+ fs.mkdirSync(shots, {recursive:true});
+ const browser = await playwright.chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+ try {
+  const page = await browser.newPage({viewport:{width:1440,height:1120},colorScheme:'light'});
+  const errors = [], blocked = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => { window.cspErrors=[]; document.addEventListener('securitypolicyviolation', e => cspErrors.push(e.violatedDirective)); });
+  await page.route('**/*', async route => {
+   const url = new URL(route.request().url());
+   if (url.origin !== 'https://admin.test') { blocked.push(url.origin); return route.abort(); }
+   if (url.pathname.endsWith('/supabase.js')) return route.fulfill({contentType:'text/javascript',body:mock});
+   const file = path.join(site,decodeURIComponent(url.pathname));
+   if (!file.startsWith(site + path.sep) || !fs.existsSync(file)) return route.fulfill({status:404,body:'not found'});
+   const type = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.otf':'font/otf'}[path.extname(file)] || 'application/octet-stream';
+   return route.fulfill({contentType:type,body:fs.readFileSync(file)});
+  });
+  await page.goto('https://admin.test/bk/adminLogin/index.html');
+  await page.getByRole('heading',{name:'운영자 로그인'}).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert(await page.locator('.brand-logo').evaluate(e => e.complete && e.naturalWidth>0));
+  await page.screenshot({path:path.join(shots,'login.png')});
+  await page.getByLabel('이메일',{exact:true}).fill('admin@example.com');
+  await page.getByLabel('비밀번호',{exact:true}).fill('fixture-only');
+  await page.getByRole('button',{name:'로그인',exact:true}).click();
+  await page.getByText('오늘의 운영 현황',{exact:true}).waitFor();
+  assert.equal(await page.locator('.metric').count(),4);
+  assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-dashboard');
+  await page.screenshot({path:path.join(shots,'dashboard-desktop.png'),fullPage:true});
+  for (const id of ['reports','members','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
+   await page.locator('#nav-'+id).click();
+   await page.waitForTimeout(80);
+   assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-'+id);
+   assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'desktop overflow: '+id);
+   if (id==='members') {
+    await page.getByRole('searchbox').fill('김배콕'); await page.getByRole('button',{name:'검색',exact:true}).click();
+    assert((await page.evaluate(() => testState.calls)).some(c=>c.name==='admin_list_members'&&c.args.p_query==='김배콕'));
+    await page.screenshot({path:path.join(shots,'members-desktop.png'),fullPage:true});
+   }
+  }
+  await page.locator('#nav-dashboard').click();
+  await page.getByText('오늘의 운영 현황',{exact:true}).waitFor();
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForTimeout(250);
+  await page.screenshot({path:path.join(shots,'dashboard-dark.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForTimeout(250);
+  for (const width of [768,390,320]) {
+   await page.setViewportSize({width,height:844});
+   if (width<=760) {
+    assert(!(await page.locator('#admin-nav').isVisible()));
+    await page.getByRole('button',{name:'메뉴',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'메뉴',exact:true}).getAttribute('aria-expanded'),'true');
+    assert(await page.locator('#admin-nav').isVisible());
+    await page.locator('#nav-dashboard').click();
+    await page.getByText('오늘의 운영 현황',{exact:true}).waitFor();
+    assert(!(await page.locator('#admin-nav').isVisible()));
+   }
+   assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'dashboard overflow: '+width);
+   await page.screenshot({path:path.join(shots,'dashboard-'+width+'.png'),fullPage:true});
+  }
+  await page.setViewportSize({width:390,height:844});
+  for (const id of ['reports','members','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
+   await page.getByRole('button',{name:'메뉴',exact:true}).click();
+   await page.locator('#nav-'+id).click(); await page.waitForTimeout(80);
+   assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'mobile overflow: '+id);
+  }
+  await page.setViewportSize({width:1440,height:1120});
+  await page.evaluate(() => { testState.failServer=true; });
+  await page.locator('#nav-dashboard').click();
+  await page.getByText('일부 운영 정보를 확인하지 못했어요',{exact:true}).waitFor();
+  assert.equal(await page.getByText('대기 신고와 서버 용량 경고가 없어요',{exact:true}).count(),0);
+  await page.evaluate(() => { testState.failServer=false; testState.empty=true; });
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('대기 신고와 서버 용량 경고가 없어요',{exact:true}).waitFor();
+  assert.equal(await page.locator('#badge-reports').innerText(),'');
+  await page.getByRole('button',{name:'로그아웃',exact:true}).click();
+  await page.getByRole('heading',{name:'운영자 로그인'}).waitFor();
+  assert.deepEqual(await page.evaluate(() => cspErrors),[],'actual CSP must permit fonts, styles, logo and scripts');
+  assert.deepEqual(blocked,[],'no external requests'); assert.deepEqual(errors,[],'no browser errors');
+  console.log('PASS: login/logout, logo, 13 admin pages, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
+ } finally { await browser.close(); }
+})().catch(e => {console.error(e);process.exit(1);});
