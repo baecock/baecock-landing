@@ -1,0 +1,101 @@
+/* Fixture-only browser verification; all external requests blocked. */
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+let playwright;try{playwright=require('playwright')}catch(_){playwright=require('/Users/hooni/.npm/_npx/9833c18b2d85bc59/node_modules/playwright')}
+const dir=path.join(__dirname,'..'),shots=process.env.ADMIN_COPY_SCREENSHOTS||'/private/tmp/baecock-admin-notice-copy-20261207/screenshots';
+(async()=>{
+ fs.mkdirSync(shots,{recursive:true});
+ const browser=await playwright.chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+ try{
+  const page=await browser.newPage({viewport:{width:1200,height:1000},timezoneId:'America/Los_Angeles'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>route.request().url()==='https://admin.test/'?route.fulfill({contentType:'text/html',body:'<main id="root" class="app"></main>'}):route.abort());
+  await page.goto('https://admin.test/');
+  await page.addStyleTag({content:fs.readFileSync(path.join(dir,'ops.css'),'utf8')});
+  await page.evaluate(()=>{
+   window.calls=[];window.confirm=()=>true;
+   window.fixture={id:'notice-1',title:'원래 공지',body:'직접 작성한 내용',starts_at:'2099-12-01T00:00:00Z',ends_at:'2099-12-31T00:00:00Z',show_to_guests:true};
+   window.home={id:'home-1',title:'기존 소식',body:'기존 소식 내용',starts_at:'2099-12-01T00:00:00Z',ends_at:'2099-12-31T00:00:00Z',show_to_guests:false,link_url:'https://example.test/news',button_label:'자세히'};
+   window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}})},rpc:async(name,args)=>{
+    calls.push({name,args});
+    if(name==='admin_get_app_notices')return{data:[fixture]};
+    if(name==='admin_get_app_status')return{data:{maintenance:{enabled:false,message:'기존 점검 안내'},policies:[],cards:[home]}};
+    return{data:[]};
+   }})};
+  });
+  for(const file of ['tournament-options.js','notice-templates.js'])await page.addScriptTag({content:fs.readFileSync(path.join(dir,file),'utf8')});
+  await page.addScriptTag({content:fs.readFileSync(path.join(dir,'ops.js'),'utf8').replace('  // ---- 시작: 이미 로그인된 탭이면','  window.copyTest={renderNotices,renderAppStatus};\n  // ---- 시작: 이미 로그인된 탭이면')});
+  await page.evaluate(()=>copyTest.renderNotices(document.getElementById('root')));
+  await page.getByRole('button',{name:'수정',exact:true}).click();
+  const helper=page.getByRole('region',{name:'공지 문구 자동 채우기',exact:true});
+  assert(await helper.getByRole('button',{name:'문구 채우기',exact:true}).isDisabled());
+  await helper.getByLabel('공지 유형',{exact:true}).selectOption('planned');
+  await helper.getByLabel('공지 점검 시작',{exact:true}).fill('2099-12-26T03:00');
+  await helper.getByLabel('공지 점검 종료',{exact:true}).fill('2099-12-26T04:00');
+  const before=await page.getByLabel('내용',{exact:true}).inputValue();
+  assert.equal(before,'직접 작성한 내용','selecting a draft alone preserves text');
+  await helper.getByRole('button',{name:'문구 채우기',exact:true}).click();
+  assert((await page.getByLabel('내용',{exact:true}).inputValue()).includes('새벽 3시 ~ 4시'));
+  assert.equal(await page.getByLabel('공지 표시 시작',{exact:true}).inputValue(),'2099-12-01T09:00');
+  assert.equal(await page.getByLabel('공지 표시 종료',{exact:true}).inputValue(),'2099-12-31T09:00');
+  assert(await page.locator('#notice-guests').isChecked());
+  await helper.getByRole('button',{name:'문구 채우기 취소',exact:true}).click();
+  assert.equal(await page.getByLabel('내용',{exact:true}).inputValue(),before);
+  assert.equal(await page.getByLabel('제목',{exact:true}).inputValue(),'원래 공지');
+  await helper.getByLabel('공지 점검 종료',{exact:true}).fill('2099-12-26T02:00');
+  assert(await helper.getByRole('button',{name:'문구 채우기',exact:true}).isDisabled());
+  await helper.getByLabel('공지 점검 종료',{exact:true}).fill('2099-12-26T04:00');
+  for(const key of ['planned','urgent','extend','done','update','issue','recovered']){
+   await helper.getByLabel('공지 유형',{exact:true}).selectOption(key);
+   if(key==='update')await helper.getByLabel('공지 업데이트 버전',{exact:true}).fill('1.2.3');
+   if(['issue','recovered'].includes(key))await helper.getByLabel('공지 오류 기능',{exact:true}).fill('경기 신청');
+   await helper.getByRole('button',{name:'문구 채우기',exact:true}).click();
+   const body=await page.getByLabel('내용',{exact:true}).inputValue();
+   assert(body.length>20&&body.length<=2000);assert(!/\{when\}|\{until\}|점검 시각/.test(body));
+   if(key==='update')assert(body.includes('1.2.3'));
+   if(['issue','recovered'].includes(key))assert(body.includes('경기 신청'));
+   assert.equal(await page.locator('.pv-body').textContent(),body);
+  }
+  await page.getByLabel('내용',{exact:true}).fill('직접 다듬은 복구 안내');
+  assert(await helper.getByRole('button',{name:'문구 채우기 취소',exact:true}).isHidden());
+  assert.equal(await page.evaluate(()=>calls.filter(c=>c.name.startsWith('admin_save')||c.name==='admin_set_maintenance').length),0);
+  await helper.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'notice-desktop.png')});
+  await page.getByRole('button',{name:'수정 저장',exact:true}).click();
+  const saved=await page.evaluate(()=>calls.find(c=>c.name==='admin_save_app_notice').args);
+  assert.equal(saved.p_id,'notice-1');assert.equal(saved.p_body,'직접 다듬은 복구 안내');assert.equal(saved.p_starts_at,'2099-12-01T00:00:00.000Z');assert.equal(saved.p_ends_at,'2099-12-31T00:00:00.000Z');assert.equal(saved.p_show_to_guests,true);
+  await page.evaluate(()=>copyTest.renderAppStatus(document.getElementById('root')));
+  const maintenance=page.getByRole('region',{name:'점검 화면 문구 자동 채우기',exact:true});
+  await page.getByLabel('점검 종료 예정',{exact:true}).fill('2099-12-26T04:00');
+  await maintenance.getByLabel('점검 화면 유형',{exact:true}).selectOption('urgent');
+  await maintenance.getByRole('button',{name:'문구 채우기',exact:true}).click();
+  const maintenanceText=await page.getByLabel('안내 문구',{exact:true}).inputValue();
+  assert(maintenanceText.includes('종료 예정: 12월 26일'));assert(maintenanceText.length<=120);
+  assert.equal(await page.evaluate(()=>calls.filter(c=>c.name==='admin_set_maintenance').length),0,'draft cannot activate maintenance');
+  await maintenance.getByRole('button',{name:'문구 채우기 취소',exact:true}).click();
+  assert.equal(await page.getByLabel('안내 문구',{exact:true}).inputValue(),'기존 점검 안내');
+  const home=page.getByRole('region',{name:'홈 소식 문구 자동 채우기',exact:true});
+  await page.getByRole('button',{name:'수정',exact:true}).click();
+  await home.getByLabel('홈 소식 유형',{exact:true}).selectOption('update');
+  await home.getByLabel('홈 소식 업데이트 버전',{exact:true}).fill('1.2.3');
+  await home.getByRole('button',{name:'문구 채우기',exact:true}).click();
+  assert((await page.getByPlaceholder('내용 (120자 이내, 비워도 돼요)',{exact:true}).inputValue()).includes('1.2.3'));
+  await home.getByLabel('홈 소식 유형',{exact:true}).selectOption('planned');
+  await home.getByLabel('홈 소식 점검 시작',{exact:true}).fill('2099-12-26T03:00');
+  await home.getByLabel('홈 소식 점검 종료',{exact:true}).fill('2099-12-27T04:00');
+  await home.getByRole('button',{name:'문구 채우기',exact:true}).click();
+  assert((await page.getByPlaceholder('내용 (120자 이내, 비워도 돼요)',{exact:true}).inputValue()).length<=120,'home copy fits server limit including dates');
+  await home.getByLabel('홈 소식 유형',{exact:true}).selectOption('done');
+  await home.getByRole('button',{name:'문구 채우기',exact:true}).click();
+  await page.getByRole('button',{name:'수정 저장',exact:true}).click();
+  const card=await page.evaluate(()=>calls.find(c=>c.name==='admin_save_home_card').args);
+  assert.equal(card.p_id,'home-1');assert.equal(card.p_link_url,'https://example.test/news');assert.equal(card.p_button_label,'자세히');assert.equal(card.p_show_to_guests,false);assert.equal(card.p_ends_at,'2099-12-31T00:00:00.000Z');
+  await page.evaluate(()=>copyTest.renderNotices(document.getElementById('root')));
+  await helper.getByLabel('공지 유형',{exact:true}).selectOption('issue');
+  await helper.getByLabel('공지 오류 기능',{exact:true}).fill('<img src=x onerror=alert(1)>');
+  assert.equal(await helper.locator('img').count(),0);
+  await page.setViewportSize({width:390,height:900});await helper.scrollIntoViewIfNeeded();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(shots,'notice-mobile.png')});
+  assert.deepEqual(errors,[]);
+  console.log('PASS: seven notice drafts, entered dates/version/feature, draft preview, apply/undo, edit ID/schedules/guests preserved, explicit saves, maintenance remains inactive, home limits/links preserved, text safety and mobile.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

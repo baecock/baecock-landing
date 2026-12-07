@@ -36,6 +36,13 @@ window.supabase = { createClient: () => ({
   if (name === 'admin_list_clubs') return {data:{total:1,items:[{id:'c1',name:'배콕 배드민턴 클럽',region:'서울 강남구',president:'김배콕',member_count:42,is_public:true,join_approval_required:true,created_at:'2026-11-05T01:00:00Z',last_activity_at:'2026-12-05T01:00:00Z'}]}};
   if (name === 'admin_get_app_notices') return {data:[{id:'n1',title:'서비스 이용 안내',body:'환영합니다.',starts_at:'2026-01-01T00:00:00Z'}]};
   if (name === 'admin_get_tournament_listing_features') return {data:{version:4,target:true}};
+  if (name === 'admin_check_event_participants') {
+   if (testState.eventMode==='missing') return {error:{code:'PGRST202',message:'missing function'}};
+   const make=n=>n==='없는닉'?{nickname:n,found:false,qualified:false,session_count:0,qualified_count:0,sessions:[]}
+    :n==='충족닉'?{nickname:n,found:true,qualified:true,session_count:1,qualified_count:1,sessions:[{title:'토요 정기모임',club_name:'배콕 배드민턴 클럽',created_at:'2026-12-12T01:00:00Z',member_players:6,my_finished_games:2,qualified:true}]}
+    :{nickname:n,found:true,qualified:false,session_count:1,qualified_count:0,sessions:[{title:'<img src=x onerror=alert(1)>',club_name:null,created_at:'2026-12-13T01:00:00Z',member_players:3,my_finished_games:1,qualified:false}]};
+   return {data:{items:args.p_nicknames.map(make)}};
+  }
   if (name === 'admin_get_app_status') return {data:{maintenance:{enabled:false},versions:[],cards:[]}};
   if (name === 'admin_get_reviewer_login') return {data:{enabled:false}};
   if (name === 'admin_get_ad_intervals') return {data:{}};
@@ -72,7 +79,7 @@ window.supabase = { createClient: () => ({
   assert.equal(await page.locator('.metric').count(),4);
   assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-dashboard');
   await page.screenshot({path:path.join(shots,'dashboard-desktop.png'),fullPage:true});
-  for (const id of ['reports','members','deletions','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
+  for (const id of ['reports','members','deletions','clubs','events','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
    await page.locator('#nav-'+id).click();
    await page.waitForTimeout(80);
    assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-'+id);
@@ -113,6 +120,25 @@ window.supabase = { createClient: () => ({
   await page.getByText('현재 탈퇴를 기다리는 회원이 없어요.',{exact:true}).waitFor();
   await page.getByText('선택한 기간에 보관 중인 기타 의견이 없어요.',{exact:true}).waitFor();
   await page.evaluate(()=>testState.deletionMode='normal');
+  await page.locator('#nav-events').click();
+  await page.locator('#event-names').fill('충족닉\n미충족닉, @없는닉\n충족닉');
+  await page.getByRole('button',{name:'조건 확인',exact:true}).click();
+  await page.getByText('충족 1명',{exact:true}).waitFor();
+  const eventCall=(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_check_event_participants').at(-1);
+  assert.deepEqual(eventCall.args.p_nicknames,['충족닉','미충족닉','없는닉'],'nicknames are trimmed, @ removed and de-duplicated');
+  assert.equal(eventCall.args.p_from,'2026-12-09T15:00:00.000Z','period starts at 00:00 KST on the start date');
+  assert.equal(eventCall.args.p_to,'2026-12-31T15:00:00.000Z','period ends after the last day KST');
+  await page.getByText('미충족 1명',{exact:true}).waitFor();
+  await page.getByText('없는 닉네임 1명',{exact:true}).waitFor();
+  await page.getByText('가입 회원이 4명 이상인 경기가 없어요. (가장 많은 경기: 3명)',{exact:true}).waitFor();
+  assert.equal(await page.locator('.event-table img').count(),0,'session titles must be text, not HTML');
+  assert.equal(await page.locator('.event-table tbody tr').count(),3);
+  await page.screenshot({path:path.join(shots,'events-desktop.png'),fullPage:true});
+  await page.evaluate(()=>testState.eventMode='missing');
+  await page.getByRole('button',{name:'조건 확인',exact:true}).click();
+  await page.getByText('이벤트 확인 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).waitFor();
+  assert.equal(await page.locator('.event-table').count(),0,'unavailable API must not appear as an empty result');
+  await page.evaluate(()=>testState.eventMode='normal');
   await page.locator('#nav-dashboard').click();
   await page.getByText('오늘의 운영 현황',{exact:true}).waitFor();
   await page.emulateMedia({colorScheme:'dark'});
@@ -154,6 +180,6 @@ window.supabase = { createClient: () => ({
   await page.getByRole('heading',{name:'운영자 로그인'}).waitFor();
   assert.deepEqual(await page.evaluate(() => cspErrors),[],'actual CSP must permit fonts, styles, logo and scripts');
   assert.deepEqual(blocked,[],'no external requests'); assert.deepEqual(errors,[],'no browser errors');
-  console.log('PASS: login/logout, logo, 14 admin pages, deletion stats/period/pagination/empty/missing API/text safety, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
+  console.log('PASS: login/logout, logo, 15 admin pages, deletion stats/period/pagination/empty/missing API/text safety, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
  } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exit(1);});

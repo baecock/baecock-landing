@@ -24,7 +24,7 @@ const dir=path.join(__dirname,'..'),sample=fs.readFileSync(path.join(__dirname,'
     })},
    })};
   });
-  for(const file of ['tournament-options.js','tournament-import.js','tournament-preview.js'])await page.addScriptTag({content:fs.readFileSync(path.join(dir,file),'utf8')});
+  for(const file of ['tournament-options.js','tournament-import.js','tournament-preview.js','tournament-history.js','tournament-pdf.js'])await page.addScriptTag({content:fs.readFileSync(path.join(dir,file),'utf8')});
   const source=fs.readFileSync(path.join(dir,'ops.js'),'utf8').replace('  // ---- 시작: 이미 로그인된 탭이면','  window.adminTest={renderTournaments};\n  // ---- 시작: 이미 로그인된 탭이면');await page.addScriptTag({content:source});
   await page.evaluate(()=>{const root=document.getElementById('root');root.className='app';window.adminTest.renderTournaments(root);});
   await page.getByText('대회 저장 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).waitFor();assert(await page.getByRole('button',{name:'등록',exact:true}).isDisabled());
@@ -39,13 +39,16 @@ const dir=path.join(__dirname,'..'),sample=fs.readFileSync(path.join(__dirname,'
   await page.locator('#tl-import-ack').check();await page.getByRole('button',{name:'입력칸에 적용',exact:true}).click();
   assert.equal(await page.locator('.tl-day').nth(0).locator('.tl-group-row').count(),5);assert.equal(await page.locator('.tl-day').nth(1).locator('.tl-group-row').count(),1,'empty Sunday must preserve existing groups');
   assert((await page.locator('.tl-preview-area').textContent()).includes('대전시 동호인'));assert((await page.locator('.tl-preview-area').textContent()).includes('기존 참가 대상'));
-  let summary=await page.getByPlaceholder('대회 요강과 안내를 길게',{exact:false}).inputValue();assert(summary.startsWith('기존 설명'));assert(summary.includes(sample.trim()));
+  let summary=await page.getByPlaceholder('실제 대회요강을 요약해',{exact:false}).inputValue();assert.equal(summary,'기존 설명','table import must not fill the rules summary by default');
+  assert.equal(await page.getByRole('button',{name:'안내문 자동 채우기',exact:true}).count(),0);
+  assert.equal(await page.locator('#tl-import-original').isChecked(),false);
   await page.getByText('배정표 붙여넣기로 한 번에 입력',{exact:true}).click();
+  await page.locator('#tl-import-original').check();
   await page.getByRole('button',{name:'입력칸에 적용',exact:true}).click();assert.equal(await page.locator('.tl-group-row').count(),6,'reapplying same text must deduplicate groups');
-  summary=await page.getByPlaceholder('대회 요강과 안내를 길게',{exact:false}).inputValue();assert.equal(summary.split('[요일 배정표 원문]').length,2,'source must not duplicate');
+  summary=await page.getByPlaceholder('실제 대회요강을 요약해',{exact:false}).inputValue();assert.equal(summary.split('[요일 배정표 원문]').length,2,'source must not duplicate');
   // Imported groups stay compact and edit directly in table cells.
   assert.equal(await page.locator('.tl-edit-table').count(),2);
-  assert.equal(await page.locator('.tl-import-area').getAttribute('open'),null,'applied source folds away');
+  assert.equal(await page.locator('.tl-schedule-import').getAttribute('open'),null,'applied source folds away');
   assert((await page.locator('.tl-day').first().boundingBox()).height<700,'five rows should not become tall cards');
   let firstRow=page.locator('.tl-group-row').first();
   await firstRow.getByLabel('참가 구분',{exact:true}).selectOption('지역');
@@ -78,18 +81,18 @@ const dir=path.join(__dirname,'..'),sample=fs.readFileSync(path.join(__dirname,'
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6T8AAAAASUVORK5CYII=','base64');
   await page.getByLabel('포스터 이미지',{exact:true}).setInputFiles({name:'poster.png',mimeType:'image/png',buffer:png});
   await page.evaluate(()=>window.failSave=true);await page.getByRole('button',{name:'수정 저장',exact:true}).click();await page.getByText('서버에 연결하지 못했어요.',{exact:false}).waitFor();assert.equal(await page.locator('.tl-group-row').count(),6);assert(await page.locator('.tl-poster-preview').isVisible());assert.equal(await page.getByLabel('요일 배정표 원문',{exact:true}).inputValue(),sample);
-  await page.setViewportSize({width:390,height:900});await page.locator('.tl-import-area').scrollIntoViewIfNeeded();
+  await page.setViewportSize({width:390,height:900});await page.locator('.tl-schedule-import').scrollIntoViewIfNeeded();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile page must fit');
-  assert(await page.locator('.tl-import-area').evaluate(e=>e.scrollWidth<=e.clientWidth),'review table must scroll in wrapper');
+  assert(await page.locator('.tl-schedule-import').evaluate(e=>e.scrollWidth<=e.clientWidth),'review table must scroll in wrapper');
   assert(await page.locator('.tl-edit-wrap').first().evaluate(e=>e.scrollWidth>e.clientWidth),'table scrolls inside its wrapper');
   await page.locator('.tl-days').screenshot({path:process.env.ADMIN_TABLE_MOBILE_SCREENSHOT||'/private/tmp/baecock-admin-table-20261207/tournament-table-mobile.png'});
-  await page.locator('.tl-import-area').screenshot({path:process.env.ADMIN_SCREENSHOT||'/private/tmp/baecock-tournament-import/import-mobile.png'});
+  await page.locator('.tl-schedule-import').screenshot({path:process.env.ADMIN_SCREENSHOT||'/private/tmp/baecock-tournament-import/import-mobile.png'});
   await page.evaluate(()=>window.failSave=false);await page.getByRole('button',{name:'수정 저장',exact:true}).click();await page.waitForFunction(()=>window.calls.filter(x=>x.name==='admin_save_tournament_listing_v3').length===2);
   const saved=await page.evaluate(()=>window.calls.filter(x=>x.name==='admin_save_tournament_listing_v3').at(-1).args);
   assert.equal(saved.p_id,'existing-id');assert.equal(saved.p_title,'수정한 대회');assert.equal(saved.p_days[0].eligibility_groups.length,5);const edited=saved.p_days[0].eligibility_groups.find(g=>g.target==='수정한 참가 대상');assert(edited);assert.equal(edited.scope,'지역');assert.deepEqual(edited.age_groups,['35대','70대 이상']);assert.deepEqual(edited.grade_labels,['D1','D2','D10']);assert.deepEqual(edited.events,['남자복식','혼합복식']);assert.equal(saved.p_days[1].eligibility_groups[0].target,'기존 참가 대상');assert.deepEqual(saved.p_days[1].eligibility_groups[0].grade_labels,['E4','초심/입문'],'unchanged custom labels must retain separators');assert(saved.p_poster_path.endsWith('.png'));
   // Stale preview and invalid year must not apply.
   await page.getByText('배정표 붙여넣기로 한 번에 입력',{exact:true}).click();await page.getByLabel('배정표 연도',{exact:true}).fill('2027');await page.getByLabel('요일 배정표 원문',{exact:true}).fill(sample);await page.getByRole('button',{name:'배정표 읽기',exact:true}).click();assert(await page.getByRole('button',{name:'입력칸에 적용',exact:true}).isDisabled());
-  assert((await page.locator('.tl-import-area').textContent()).includes('연도를 확인'));
+  assert((await page.locator('.tl-schedule-import').textContent()).includes('연도를 확인'));
   assert.deepEqual(errors,[]);console.log('PASS: editable table, add/delete, custom text labels, date rebuild, validation, sorted saved payload, mobile table scrolling, missing-server diagnosis/retry, sample read/review/apply, targets, merged groups, empty-day preservation, idempotent import, raw text preservation, edit ID save, poster failure retry, mobile and invalid-year gate.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

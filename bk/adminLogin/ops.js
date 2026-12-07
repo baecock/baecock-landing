@@ -175,7 +175,7 @@
   // ---- 관리 화면 틀: 왼쪽 메뉴 + 위 제목줄 + 본문(2026-12-03). 메뉴를 더하려면 NAV에 한 줄만 더한다.
   var NAV = [
     { group: "현황", items: [["dashboard", "현황판"]] },
-    { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"]] },
+    { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"], ["events", "이벤트 확인"]] },
     { group: "콘텐츠", items: [["notices", "공지"], ["tournaments", "대회 일정"], ["news", "뉴스"]] },
     { group: "알림", items: [["notif_kinds", "알림 문구"], ["notif_send", "수동 발송"]] },
     { group: "앱 설정", items: [["appstatus", "점검·버전·소식"], ["ads", "광고"], ["reviewer", "심사관 로그인"]] },
@@ -191,6 +191,7 @@
     dashboard: "배콕의 오늘을 한눈에 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
     deletions: "탈퇴 대기 회원과 월별 탈퇴 사유·의견을 확인하세요.",
     members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
+    events: "출시 이벤트 참여자가 경기 조건을 채웠는지 닉네임으로 확인하세요.",
     notices: "앱에 표시할 공지를 작성하고 게시 기간을 관리하세요.", tournaments: "대회 일정과 참가 정보를 등록하세요.",
     news: "배드민턴 뉴스와 노출 제외 규칙을 관리하세요.", notif_kinds: "상황별 알림 문구와 발송 여부를 설정하세요.",
     notif_send: "받는 사람과 내용을 확인한 뒤 운영 알림을 보내세요.", appstatus: "서비스 점검, 앱 버전, 홈 소식을 관리하세요.",
@@ -203,6 +204,7 @@
     members: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-3.87", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 3.13a4 4 0 0 1 0 7.75"],
     deletions: ["M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 9h6"],
     clubs: ["M3 21V7l9-4 9 4v14H3Z M9 21v-7h6v7 M7 9h.01 M17 9h.01"],
+    events: ["M20 12v10H4V12 M2 7h20v5H2z M12 22V7 M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Z M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z"],
     notices: ["M3 10v4h4l12 5V5L7 10H3Z M7 14l2 7h4l-2-5"],
     tournaments: ["M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M8 14h2 M14 14h2 M8 18h2"],
     news: ["M4 3h16v18H4z M8 7h8 M8 11h8 M8 15h3 M8 18h8"],
@@ -258,6 +260,7 @@
     else if (tab === "reports") renderReports(content, "pending");
     else if (tab === "deletions") renderDeletions(content);
     else if (tab === "clubs") renderClubs(content);
+    else if (tab === "events") renderEventCheck(content);
     else if (tab === "notices") renderNotices(content);
     else if (tab === "tournaments") renderTournaments(content);
     else if (tab === "appstatus") renderAppStatus(content);
@@ -422,18 +425,6 @@
   // ---- 공지(앱을 실행할 때 가운데 창으로 보이는 점검 안내 등, 2026-11-30)
   // 서버 함수 admin_get_app_notices / admin_save_app_notice / admin_end_app_notice를 쓴다. 삭제는 없고 "종료"만 있다.
   // 날짜는 모두 한국 시간(+09:00)으로 입력·표시한다. 앱의 창 모양은 알림 12e(Figma 345:6392)와 같게 아래 미리보기에 보인다.
-  var NOTICE_PRESETS = [
-    { key: "planned", label: "정기 점검 안내 (미리 알림)", title: "서버 점검 안내",
-      body: "{when}, 더 안정적인 서비스를 위해 서버 점검을 진행해요.\n\n점검 중에는 로그인, 동호회 게시판, 경기·레슨 신청과 회비·정산 조회가 잠시 제한돼요.\n\n진행 중인 글이나 레슨 일지는 점검 전에 저장해 주세요. 저장한 기록은 점검 후에도 그대로 확인할 수 있어요.\n\n예정된 경기와 수업 정보는 미리 확인해 주세요. 점검 시간은 작업 상황에 따라 조금 달라질 수 있어요." },
-    { key: "urgent", label: "긴급 점검 안내", title: "긴급 서버 점검 안내",
-      body: "{when} 서비스 안정화를 위해 긴급 점검을 진행해요.\n\n점검 중에는 앱을 사용할 수 없어요. 불편을 드려 죄송해요.\n\n점검이 끝나면 앱을 다시 실행해 주세요." },
-    { key: "extend", label: "점검 연장 안내", title: "점검이 길어지고 있어요",
-      body: "서버 점검이 예정보다 길어지고 있어요. {until}까지 마칠 예정이에요.\n\n점검이 끝나면 앱을 다시 실행해 주세요. 기다려 주셔서 감사해요." },
-    { key: "done", label: "점검 완료 안내", title: "점검이 끝났어요",
-      body: "서버 점검이 끝나 서비스를 다시 정상적으로 쓸 수 있어요.\n\n점검 중 이용하지 못해 불편을 드려 죄송해요. 앱이 이상하면 앱을 완전히 종료한 뒤 다시 실행해 주세요." },
-    { key: "update", label: "새 버전 업데이트 안내", title: "새 버전이 나왔어요",
-      body: "더 편하고 안정적인 새 버전이 나왔어요. 앱스토어(구글 플레이)에서 업데이트해 주세요." },
-  ];
   var WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
   // 한국 시간 "YYYY-MM-DDTHH:mm"(입력칸 형식) <-> ISO. 보는 사람의 기기 시간대와 상관없이 +09:00로 해석한다.
@@ -484,53 +475,103 @@
     return ["live", "표시 중"];
   }
 
+  // Editable copy helpers shared by notices, the maintenance screen and home news.
+  function noticeCopyHelper(options) {
+    var prefix = options.label, targets = options.title ? [options.title, options.body] : [options.body], undo = null;
+    var choices = window.NoticeTemplates.presets.filter(function (p) { return options.channel !== "maintenance" || ["planned", "urgent", "extend"].indexOf(p.key) >= 0; });
+    var preset = el("select", { "aria-label": prefix + " 유형" }, [el("option", { value: "", text: "안내할 상황을 선택해 주세요" })].concat(choices.map(function (p) { return el("option", { value: p.key, text: p.label }); })));
+    var start = el("input", { type: "datetime-local", "aria-label": prefix + " 점검 시작" });
+    var end = el("input", { type: "datetime-local", "aria-label": prefix + " 점검 종료" });
+    var version = el("input", { type: "text", maxlength: "20", placeholder: "예: 1.1.0", "aria-label": prefix + " 업데이트 버전" });
+    var feature = el("input", { type: "text", maxlength: "40", placeholder: "예: 경기 신청, 로그인", "aria-label": prefix + " 오류 기능" });
+    function field(label, input) { return el("label", { class: "notice-copy-field" }, [el("span", { text: label }), input]); }
+    var startField = field("점검 시작 (선택, 한국 시간)", start), endField = field("점검 종료 (선택, 한국 시간)", end);
+    var timeFields = el("div", { class: "notice-copy-fields", hidden: true }, [startField, endField]);
+    var versionField = field("업데이트 버전 (선택)", version), featureField = field("오류가 발생한 기능 (선택)", feature);
+    versionField.hidden = true; featureField.hidden = true;
+    var draftTitle = el("b"), draftBody = el("pre");
+    var preview = el("div", { class: "notice-copy-preview", hidden: true, "aria-label": prefix + " 문구 초안" }, [draftTitle, draftBody]);
+    var status = el("p", { class: "sub", role: "status", hidden: true });
+    var effect = el("p", { class: "sub", text: "선택한 문구를 채운 뒤 실제 상황에 맞게 수정해 주세요. 저장해야 앱에 반영돼요." });
+    var apply = el("button", { type: "button", class: "ghost small", text: "문구 채우기", disabled: true, onclick: function () {
+      var draft = refresh(); if (!draft) return;
+      var values = options.title ? [draft.title, draft.body] : [draft.body];
+      if (targets.every(function (input, i) { return input.value === values[i]; })) { say("이미 같은 문구가 들어 있어요."); return; }
+      undo = { before: targets.map(function (input) { return input.value; }), after: values };
+      targets.forEach(function (input, i) { input.value = values[i]; input.dispatchEvent(new Event("input", { bubbles: true })); });
+      if (options.onApply) options.onApply();
+      syncUndo(); say("문구를 채웠어요. 내용을 확인하고 수정한 뒤 저장해 주세요.");
+    } });
+    var undoButton = el("button", { type: "button", class: "ghost small", text: "문구 채우기 취소", hidden: true, onclick: function () {
+      if (!undo || !targets.every(function (input, i) { return input.value === undo.after[i]; })) return;
+      var before = undo.before; undo = null;
+      targets.forEach(function (input, i) { input.value = before[i]; input.dispatchEvent(new Event("input", { bubbles: true })); });
+      if (options.onApply) options.onApply();
+      syncUndo(); say("문구를 채우기 전 내용으로 되돌렸어요.");
+    } });
+    function say(text) { status.textContent = text; status.hidden = !text; }
+    function syncUndo() {
+      undoButton.hidden = !undo || !targets.every(function (input, i) { return input.value === undo.after[i]; });
+      effect.textContent = targets.some(function (input) { return input.value.trim(); }) ?
+        "문구 채우기를 누르면 현재 " + (options.title ? "제목·내용" : "안내 문구") + "이 선택한 초안으로 바뀌어요. 적용 후에도 수정할 수 있어요." :
+        "선택한 문구를 채운 뒤 실제 상황에 맞게 수정해 주세요. 저장해야 앱에 반영돼요.";
+    }
+    function refresh() {
+      say("");
+      var p = choices.find(function (p) { return p.key === preset.value; });
+      timeFields.hidden = options.channel === "maintenance" || !p || !(p.time || p.until);
+      startField.hidden = !!(p && p.until);
+      versionField.hidden = !p || !p.version; featureField.hidden = !p || !p.feature;
+      preview.hidden = !p; apply.disabled = true;
+      if (!p) return null;
+      var endValue = options.end ? options.end.value : end.value;
+      var context = {
+        when: p.time && start.value ? whenWords(start.value, endValue) : p.time && endValue ? "종료 예정 " + whenWords(endValue, "") : "",
+        until: endValue ? whenWords(endValue, "") : "", version: version.value, feature: feature.value,
+      };
+      var draft = window.NoticeTemplates.build(p.key, context, options.channel);
+      draftTitle.textContent = draft.title; draftTitle.hidden = !options.title; draftBody.textContent = draft.body;
+      if (p.time && start.value && endValue && endValue <= start.value) { say("점검 종료는 시작보다 뒤여야 해요."); return null; }
+      var values = options.title ? [draft.title, draft.body] : [draft.body];
+      var tooLong = targets.findIndex(function (input, i) { return input.maxLength > 0 && Array.from(values[i]).length > input.maxLength; });
+      if (tooLong >= 0) { say((options.title && tooLong === 0 ? "제목" : "내용") + "이 " + targets[tooLong].maxLength + "자를 넘어요. 입력한 버전이나 기능 이름을 줄여 주세요."); return null; }
+      apply.disabled = false;
+      return draft;
+    }
+    [preset, start, end, version, feature].forEach(function (input) { input.addEventListener("input", refresh); });
+    if (options.end) options.end.addEventListener("input", refresh);
+    targets.forEach(function (input) { input.addEventListener("input", syncUndo); });
+    var node = el("section", { class: "notice-copy-helper", "aria-label": prefix + " 문구 자동 채우기" }, [
+      el("h3", { text: prefix + " 문구 자동 채우기" }), preset, timeFields, versionField, featureField, preview, effect, status,
+      el("div", { class: "row" }, [apply, undoButton]),
+    ]);
+    function reset() { undo = null; preset.value = ""; [start, end, version, feature].forEach(function (input) { input.value = ""; }); refresh(); syncUndo(); }
+    reset();
+    return { node: node, reset: reset };
+  }
+
   async function renderNotices(content) {
     content.textContent = "";
     var editing = null;
 
-    // 1) 점검 안내 도우미
-    var preset = el("select", {}, NOTICE_PRESETS.map(function (p) { return el("option", { value: p.key, text: p.label }); }));
-    var mStart = el("input", { type: "datetime-local", value: kstOffsetInput(24, 3, 0) });
-    var mEnd = el("input", { type: "datetime-local", value: kstOffsetInput(24, 4, 0) });
-    var helper = el("div", { class: "card" }, [
-      el("h2", { text: "점검 안내 도우미" }),
-      el("p", { class: "sub", text: "예시 문구를 고르고 점검 시각을 넣으면 아래 입력칸이 채워져요. 채운 뒤 문구를 고쳐서 등록하세요. (한국 시간)" }),
-      el("label", { text: "예시 문구" }), preset,
-      el("div", { class: "row" }, [
-        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "점검 시작" }), mStart]),
-        el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "점검 종료" }), mEnd]),
-      ]),
-      el("div", { class: "row", style: "margin-top:12px" }, [el("button", { type: "button", class: "ghost", text: "문구 채우기", onclick: fillFromPreset })]),
-    ]);
-
     // 2) 등록·수정 입력
-    var title = el("input", { type: "text", maxlength: "60", placeholder: "예: 서버 점검 안내 (60자 이내)" });
-    var body = el("textarea", { maxlength: "2000", rows: "9", placeholder: "앱을 열었을 때 창에 보일 내용 (2,000자 이내, 줄바꿈 가능)" });
-    var starts = el("input", { type: "datetime-local" });
-    var ends = el("input", { type: "datetime-local" });
+    var title = el("input", { id: "notice-title", type: "text", maxlength: "60", placeholder: "예: 서버 점검 안내 (60자 이내)" });
+    var body = el("textarea", { id: "notice-body", maxlength: "2000", rows: "9", placeholder: "앱을 열었을 때 창에 보일 내용 (2,000자 이내, 줄바꿈 가능)" });
+    var starts = el("input", { type: "datetime-local", "aria-label": "공지 표시 시작" });
+    var ends = el("input", { type: "datetime-local", "aria-label": "공지 표시 종료" });
     var guests = el("input", { type: "checkbox", id: "notice-guests" });
     var feedback = el("div");
     var formTitle = el("h2", { text: "공지 등록" });
-    var serverReady = false, serverFeedback = el("div"), serverRetry = el("button", { type: "button", class: "ghost small", text: "저장 기능 다시 확인", hidden: true, onclick: checkServer });
-    var save = el("button", { type: "button", text: "등록", disabled: true, onclick: submit });
-    async function checkServer() {
-      serverReady = false; save.disabled = true; serverRetry.hidden = true;
-      serverFeedback.textContent = "저장 기능을 확인하고 있어요…";
-      try {
-        var result = await sb.rpc("admin_get_tournament_listing_features");
-        if (result.error) throw result.error;
-        if (!result.data || result.data.version < 4 || !result.data.target) throw {code:"PGRST202"};
-        serverReady = true; serverFeedback.textContent = ""; save.disabled = false;
-      } catch(error) {serverFeedback.textContent = tournamentSaveMessage(error); serverRetry.hidden = false;}
-    }
+    var save = el("button", { type: "button", text: "등록", onclick: submit });
     var cancel = el("button", { type: "button", class: "ghost", text: "수정 취소", style: "display:none", onclick: function () { loadForm(null); } });
     var pvTitle = el("p", { class: "pv-title" });
     var pvBody = el("p", { class: "pv-body" });
     var preview = el("div", { class: "notice-preview" }, [pvTitle, pvBody, el("div", { class: "pv-row" }, [el("span", { text: "다시 보지 않기" }), el("span", { class: "pv-ok", text: "확인" })])]);
+    var copy = noticeCopyHelper({ label: "공지", channel: "notice", title: title, body: body, onApply: function () { feedback.textContent = ""; syncPreview(); } });
     var form = el("div", { class: "card" }, [
-      formTitle,
-      el("label", { text: "제목" }), title,
-      el("label", { text: "내용" }), body,
+      formTitle, copy.node,
+      el("label", { for: "notice-title", text: "제목" }), title,
+      el("label", { for: "notice-body", text: "내용" }), body,
       el("div", { class: "row" }, [
         el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 시작 (비우면 지금부터)" }), starts]),
         el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 종료 (비우면 계속 표시)" }), ends]),
@@ -542,7 +583,7 @@
       el("div", { class: "row", style: "margin-top:12px" }, [save, cancel]),
     ]);
     var list = el("div");
-    content.appendChild(helper); content.appendChild(form); content.appendChild(list);
+    content.appendChild(form); content.appendChild(list);
 
     function syncPreview() {
       pvTitle.textContent = title.value || "제목이 여기에 보여요";
@@ -550,20 +591,6 @@
     }
     title.addEventListener("input", syncPreview); body.addEventListener("input", syncPreview);
 
-    function fillFromPreset() {
-      var p = NOTICE_PRESETS.filter(function (x) { return x.key === preset.value; })[0];
-      var when = whenWords(mStart.value, mEnd.value);
-      var until = mEnd.value ? whenWords(mEnd.value, "") : "점검 종료 시각";
-      loadForm(null);
-      title.value = p.title;
-      body.value = p.body.replace("{when}", when).replace("{until}", until);
-      starts.value = "";
-      ends.value = p.key === "done" ? kstOffsetInput(24, new Date().getHours(), 0) : p.key === "update" ? "" : mEnd.value;
-      syncPreview();
-      feedback.textContent = "";
-      feedback.appendChild(message("예시 문구를 채웠어요. 내용을 확인하고 고친 뒤 '등록'을 눌러 주세요.", true));
-      form.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
     function loadForm(n) {
       editing = n;
       title.value = n ? n.title : ""; body.value = n ? n.body : "";
@@ -572,7 +599,7 @@
       formTitle.textContent = n ? "공지 수정" : "공지 등록";
       save.textContent = n ? "수정 저장" : "등록";
       cancel.style.display = n ? "" : "none";
-      feedback.textContent = "";
+      feedback.textContent = ""; copy.reset();
       syncPreview();
     }
     async function submit() {
@@ -589,6 +616,8 @@
       if (r.error) { feedback.appendChild(message(friendly(r.error))); return; }
       renderNotices(content);
     }
+
+    syncPreview();
 
     // 3) 등록된 공지
     list.appendChild(el("p", { class: "sub", text: "불러오는 중…" }));
@@ -771,15 +800,135 @@
           legacy, groupHolder,
         ]));
       });
-      updatePreview();
+      syncHistoryTargets(); updatePreview();
     }
     startDate.addEventListener("change", renderDays); endDate.addEventListener("change", renderDays);
     var regStart = el("input", { type: "date" });
     var regEnd = el("input", { type: "date" });
     var fee = el("input", { type: "text", maxlength: "40", placeholder: "예: 팀당 60,000원 (선택, 40자 이내)" });
-    var summary = el("textarea", { maxlength: "50000", rows: "12", placeholder: "대회 요강과 안내를 길게 붙여넣을 수 있어요. (선택, 최대 50,000자)" });
+    var summary = el("textarea", { id: "tl-summary", maxlength: "50000", rows: "12", placeholder: "실제 대회요강을 요약해 입력해 주세요. (선택, 최대 50,000자)" });
     var summaryCount = el("p", { class: "sub", text: "0 / 50,000자" });
     summary.addEventListener("input", function () { summaryCount.textContent = Array.from(summary.value).length.toLocaleString() + " / 50,000자"; });
+    // Recent saved day groups: select an explicit source and destination date.
+    var historyRecords = [], historySource = el("select", { "aria-label": "가져올 대회 기록", disabled: true }, [el("option", { value: "", text: "대회 기록을 불러오는 중…" })]);
+    var historyTarget = el("select", { "aria-label": "기록을 넣을 날짜" });
+    var historyMode = el("select", { "aria-label": "최근 기록 적용 방법" }, [el("option", { value: "append", text: "기존 행에 추가 (중복 정리)" }), el("option", { value: "replace", text: "선택한 날짜의 행을 가져온 기록으로 교체" })]);
+    var historyReview = el("div"), historyFeedback = el("p", { class: "sub", role: "status" });
+    var historyApply = el("button", { type: "button", class: "ghost", text: "선택한 날짜에 가져오기", disabled: true, onclick: function () {
+      var record = historyRecords[Number(historySource.value)], date = historyTarget.value;
+      if (!historySource.value || !record || datesBetween(startDate.value, endDate.value).indexOf(date) < 0) return;
+      readDays();
+      var old = dayState[date] || { events: [], grades: "", gradeLabels: [], ageGroups: [], groups: [] };
+      var incoming = record.groups.map(function (g) { return { scope: g.scope, target: g.target, age_groups: g.age_groups.slice(), grade_labels: g.grade_labels.slice(), events: g.events.slice() }; });
+      var groups = window.TournamentImport.compact((historyMode.value === "append" ? old.groups : []).concat(incoming), level.value);
+      if (groups.length > 40) { historyFeedback.textContent = "합치면 40행을 넘어요. 기존 행을 정리하거나 교체를 선택해 주세요."; return; }
+      dayState[date] = { boxes: [], events: historyMode.value === "append" ? old.events : [], grades: historyMode.value === "append" ? old.grades : "",
+        gradeLabels: historyMode.value === "append" ? old.gradeLabels : [], ageGroups: historyMode.value === "append" ? old.ageGroups : [], groups: groups };
+      renderDays(); historyFeedback.textContent = date + " 표에 기록을 가져왔어요. 대상·종목·나이대·급수를 확인하고 저장해 주세요.";
+      daysFeedback.hidden = false; daysFeedback.textContent = historyFeedback.textContent;
+    } });
+    function syncHistoryTargets() {
+      if (!historyTarget) return;
+      var selected = historyTarget.value; historyTarget.textContent = "";
+      var dates = datesBetween(startDate.value, endDate.value);
+      if (!dates.length) historyTarget.appendChild(el("option", { value: "", text: "대회 시작일을 먼저 선택해 주세요" }));
+      dates.forEach(function (date) { historyTarget.appendChild(el("option", { value: date, text: date })); });
+      if (dates.indexOf(selected) >= 0) historyTarget.value = selected;
+      historyTarget.disabled = !dates.length;
+      historyApply.disabled = !historySource.value || !dates.length;
+    }
+    function showHistory() {
+      historyReview.textContent = ""; historyFeedback.textContent = "";
+      var record = historySource.value ? historyRecords[Number(historySource.value)] : null;
+      if (record) {
+        var body = el("tbody");
+        record.groups.forEach(function (g) { body.appendChild(el("tr", {}, [g.scope || "공통", g.target || "—", g.events.join(" · ") || "—", g.age_groups.join(", "), g.grade_labels.join(", ")].map(function (value) { return el("td", { text: value }); }))); });
+        historyReview.appendChild(el("div", { class: "table-wrap" }, [el("table", { class: "tl-history-table" }, [
+          el("caption", { class: "visually-hidden", text: "가져올 참가 항목" }),
+          el("thead", {}, [el("tr", {}, ["참가 구분", "참가 대상", "종목", "나이대", "급수"].map(function (text) { return el("th", { scope: "col", text: text }); }))]), body,
+        ])]));
+      }
+      syncHistoryTargets();
+    }
+    historySource.addEventListener("change", showHistory);
+    var historyArea = el("details", { class: "tl-import-area tl-history-area" }, [el("summary", { text: "급수·나이대 최근 기록 가져오기" }),
+      el("p", { class: "sub", text: "저장된 대회의 최근 일정부터 보여요. 날짜별 참가 구분·대상·종목·나이대·급수를 함께 가져오며, 가져온 뒤 표에서 수정할 수 있어요." }),
+      el("label", { text: "가져올 대회 / 날짜" }), historySource, historyReview,
+      el("label", { text: "현재 대회에 넣을 날짜" }), historyTarget,
+      el("label", { text: "적용 방법" }), historyMode, historyApply, historyFeedback,
+    ]);
+    // Read the real PDF text, review it, then explicitly add/replace the description.
+    var pdfVersion = 0, pdfJob = null, pdfUndo = null, pdfFormatUndo = null;
+    var pdfFile = el("input", { type: "file", accept: ".pdf,application/pdf", "aria-label": "대회요강 PDF" });
+    var pdfDraft = el("textarea", { rows: "8", maxlength: "250000", "aria-label": "PDF에서 읽은 텍스트", placeholder: "PDF 내용을 제목·이모지·말머리로 정리해 보여드려요. 설명에 넣기 전에 다듬을 수 있어요." });
+    var pdfOriginal = el("textarea", { rows: "8", readonly: true, "aria-label": "PDF 원문 텍스트" });
+    var pdfOriginalArea = el("details", { class: "tl-pdf-original" }, [el("summary", { text: "PDF 원문 보기" }), pdfOriginal]);
+    var pdfFormatStatus = el("p", { class: "sub", role: "status" });
+    var pdfFormatButton = el("button", { type: "button", class: "ghost small", text: "제목·문단 다시 정리", onclick: function () { formatPdfDraft(); } });
+    var pdfFormatCancel = el("button", { type: "button", class: "ghost small", text: "서식 정리 취소", hidden: true, onclick: function () {
+      if (!pdfFormatUndo || pdfDraft.value !== pdfFormatUndo.after) return;
+      pdfDraft.value = pdfFormatUndo.before; pdfFormatUndo = null; pdfDraft.scrollTop = 0;
+      pdfFormatStatus.textContent = "서식을 정리하기 전 내용으로 되돌렸어요."; syncPdf();
+    } });
+    function formatPdfDraft() {
+      var before = pdfDraft.value, formatted = window.TournamentPdfFormat.format(before);
+      if (formatted.text !== before) { pdfFormatUndo = { before: before, after: formatted.text }; pdfDraft.value = formatted.text; pdfDraft.scrollTop = 0; }
+      pdfFormatStatus.textContent = formatted.sections + "개 목차로 제목·이모지·말머리를 정리했어요. 날짜·금액·자격 조건과 표 순서는 원문과 확인해 주세요." +
+        (formatted.omittedIntro ? " 앞부분의 공문·목적·방침은 제외했어요. 원문 보기에서 전체 내용을 확인할 수 있어요." : "");
+      syncPdf();
+    }
+    var pdfReview = el("div", { hidden: true }, [
+      el("div", { class: "row tl-pdf-format-tools" }, [pdfFormatButton, pdfFormatCancel]), pdfFormatStatus,
+      el("label", { text: "정리한 설명 (직접 수정 가능)" }), pdfDraft, pdfOriginalArea,
+    ]);
+    var pdfFeedback = el("p", { class: "sub", role: "status" }), pdfCount = el("p", { class: "sub" });
+    var pdfMode = el("select", { "aria-label": "PDF 설명 적용 방법" }, [el("option", { value: "append", text: "기존 설명 아래에 추가" }), el("option", { value: "replace", text: "기존 설명을 읽은 내용으로 교체" })]);
+    var pdfCancel = el("button", { type: "button", class: "ghost small", text: "PDF 읽기 취소", hidden: true, onclick: function () { resetPdf(); pdfFeedback.textContent = "PDF 읽기를 취소했어요. 기존 설명은 유지돼요."; } });
+    var pdfApply = el("button", { type: "button", class: "ghost", text: "설명에 넣기", disabled: true, onclick: function () {
+      var text = pdfDraft.value.trim(); if (!text || pdfJob) return;
+      var before = summary.value;
+      if (pdfMode.value === "append" && (before.trim() === text || before.endsWith("\n\n" + text))) { pdfFeedback.textContent = "같은 텍스트가 이미 설명에 들어 있어요."; return; }
+      var next = pdfMode.value === "replace" ? text : before + (before ? "\n\n" : "") + text;
+      if (Array.from(next).length > 50000) { pdfFeedback.textContent = "설명이 50,000자를 넘어요. 읽은 텍스트를 요약하거나 기존 설명을 정리해 주세요."; return; }
+      pdfUndo = { before: before, after: next }; summary.value = next; summary.scrollTop = 0;
+      summary.dispatchEvent(new Event("input", { bubbles: true })); pdfFeedback.textContent = "PDF 텍스트를 설명에 넣었어요. 내용을 확인하고 수정한 뒤 저장해 주세요.";
+    } });
+    var pdfUndoButton = el("button", { type: "button", class: "ghost small", text: "PDF 입력 취소", hidden: true, onclick: function () {
+      if (!pdfUndo || summary.value !== pdfUndo.after) return;
+      summary.value = pdfUndo.before; pdfUndo = null; summary.dispatchEvent(new Event("input", { bubbles: true })); pdfFeedback.textContent = "PDF를 넣기 전 설명으로 되돌렸어요.";
+    } });
+    function syncPdf() {
+      pdfCount.textContent = Array.from(pdfDraft.value).length.toLocaleString() + "자 · 설명은 최대 50,000자";
+      pdfApply.disabled = !!pdfJob || !pdfDraft.value.trim();
+      pdfUndoButton.hidden = !pdfUndo || summary.value !== pdfUndo.after;
+      pdfFormatButton.disabled = !!pdfJob || !pdfDraft.value.trim();
+      pdfFormatCancel.hidden = !pdfFormatUndo || pdfDraft.value !== pdfFormatUndo.after;
+    }
+    function resetPdf() {
+      pdfVersion++; if (pdfJob) pdfJob.cancel(); pdfJob = null; pdfUndo = null; pdfFormatUndo = null;
+      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = "";
+      pdfFile.value = ""; pdfDraft.value = ""; pdfReview.hidden = true; pdfFeedback.textContent = ""; pdfMode.value = "append"; pdfCancel.hidden = true; syncPdf();
+    }
+    pdfDraft.addEventListener("input", syncPdf); summary.addEventListener("input", syncPdf);
+    pdfFile.addEventListener("change", async function () {
+      var file = pdfFile.files[0]; if (!file) return;
+      pdfVersion++; var version = pdfVersion; if (pdfJob) pdfJob.cancel(); pdfUndo = null; pdfFormatUndo = null;
+      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = "";
+      pdfDraft.value = ""; pdfReview.hidden = true; pdfFeedback.textContent = "PDF를 읽고 있어요…"; pdfCancel.hidden = false;
+      pdfJob = window.TournamentPdf.read(file, function (page, total) { if (version === pdfVersion && content.isConnected) pdfFeedback.textContent = "PDF " + page + " / " + total + "쪽을 읽고 있어요…"; }); syncPdf();
+      try {
+        var result = await pdfJob.promise;
+        if (version !== pdfVersion || !content.isConnected) return;
+        pdfOriginal.value = result.text; pdfDraft.value = result.text; formatPdfDraft(); pdfReview.hidden = false;
+        pdfFeedback.textContent = result.pages + "쪽을 읽었어요. 목차와 문단을 정리했어요. 확인한 뒤 설명에 넣어 주세요." + (result.emptyPages.length ? " 텍스트가 없는 쪽: " + result.emptyPages.join(", ") + ". 이미지 속 내용은 읽히지 않았어요." : "");
+      } catch (error) { if (version === pdfVersion && content.isConnected) pdfFeedback.textContent = error.message; }
+      finally { if (version === pdfVersion) { pdfJob = null; pdfCancel.hidden = true; syncPdf(); } }
+    });
+    pdfReview.appendChild(pdfCount); pdfReview.appendChild(pdfMode); pdfReview.appendChild(el("div", { class: "row" }, [pdfApply]));
+    var pdfArea = el("details", { class: "tl-import-area tl-pdf-area" }, [el("summary", { text: "대회요강 PDF에서 설명 가져오기" }),
+      el("p", { class: "sub", text: "최대 20MB·100쪽. 파일의 텍스트를 기기에서 읽어요. 스캔 이미지에는 문자 인식(OCR)이 필요하며, 표나 여러 단으로 된 문서는 순서를 확인해 주세요." }),
+      pdfFile, pdfCancel, pdfFeedback, pdfReview, pdfUndoButton,
+    ]);
     var posterPath = null, posterFile = null, uploadedPath = null, previewUrl = null, posterVersion = 0;
     var posterInput = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", "aria-label": "포스터 이미지" });
     var posterPreview = el("img", { class: "tl-poster-preview", alt: "포스터 미리보기", hidden: true });
@@ -835,7 +984,7 @@
     var importMode = el("select", { "aria-label": "배정표 적용 방법" }, [
       el("option", { value: "append", text: "기존 항목에 추가 (중복 정리)" }), el("option", { value: "replace", text: "읽은 날짜의 참가 항목 교체" }),
     ]);
-    var importOriginal = el("input", { type: "checkbox", id: "tl-import-original" }); importOriginal.checked = true;
+    var importOriginal = el("input", { type: "checkbox", id: "tl-import-original" }); importOriginal.checked = false;
     var importFeedback = el("div"), importReview = el("div"), importResult = null, importSnapshot = null;
     var importApply = el("button", { type: "button", class: "ghost", text: "입력칸에 적용", disabled: true, onclick: applyImport });
     var importAcknowledged = el("input", { type: "checkbox", id: "tl-import-ack" });
@@ -893,12 +1042,12 @@
       startDate.value=first; endDate.value=last===first ? "" : last; summary.value=description; summary.dispatchEvent(new Event("input"));
       renderDays(); importArea.open = false; daysFeedback.hidden = false; daysFeedback.textContent = "배정표를 아래 표에 적용했어요. 셀을 눌러 수정한 뒤 등록/수정 저장을 눌러 주세요."; var importStatus=importReview.querySelector("p.sub"); if(importStatus) importStatus.textContent="정리한 항목을 입력칸에 반영했어요. 서버 저장은 아직 하지 않았어요."; importFeedback.appendChild(message("입력칸과 미리보기에 적용했어요. 내용을 확인한 뒤 등록/수정 저장을 눌러 주세요.",true));
     }
-    var importArea = el("details", {class:"tl-import-area"}, [el("summary",{text:"배정표 붙여넣기로 한 번에 입력"}),
+    var importArea = el("details", {class:"tl-import-area tl-schedule-import"}, [el("summary",{text:"배정표 붙여넣기로 한 번에 입력"}),
       el("p",{class:"sub",text:"연도와 원문을 넣고 읽은 결과를 확인해 주세요. 같은 참가 대상·급수·종목은 연령만 합쳐 정리해요. 날짜 제목만 있는 날은 항목을 추측하지 않아요."}),
       el("label",{text:"대회 연도"}),importYear,el("label",{text:"요일 배정표 원문"}),importInput,
       el("button",{type:"button",class:"ghost",text:"배정표 읽기",onclick:reviewImport}),importFeedback,importReview,
       importAcknowledgement,el("label",{text:"적용 방법"}),importMode,
-      el("label",{class:"tl-import-check"},[importOriginal,el("span",{text:"참가 신청 안내를 보존하도록 원문도 설명에 함께 추가"})]),importApply,
+      el("label",{class:"tl-import-check"},[importOriginal,el("span",{text:"배정표 원문도 설명에 추가 (선택)"})]),importApply,
     ]);
     var form = el("div", { class: "card" }, [
       formTitle, serverFeedback, serverRetry,
@@ -907,13 +1056,13 @@
       el("label", { text: "장소 (필수)" }), venue,
       el("div", { class: "row" }, [field("지역 (필수)", region), field("대회 규모 (공통)", level)]),
       el("label", { text: "주최" }), organizer,
-      importArea,
+      historyArea, importArea,
       el("label", { text: "날짜별 참가 항목" }),
       el("p", { class: "sub tl-table-help", text: "한 행에 참가 구분·대상·종목이 같은 나이대와 급수를 넣어 주세요. 나이대·급수는 쉼표(,)나 줄바꿈으로 구분하며, 미리보기와 저장 시 자동 정렬돼요. 공통 구분은 위의 대회 규모를 따라요. 화면이 좁으면 표를 좌우로 스크롤할 수 있어요." }),
       daysFeedback, daysHolder,
       el("div", { class: "row" }, [field("접수 시작일", regStart), field("접수 마감일", regEnd)]),
       el("label", { text: "참가비" }), fee,
-      el("label", { text: "설명" }), summary, summaryCount,
+      el("label", { for: "tl-summary", text: "설명 (대회요강 요약)" }), pdfArea, summary, summaryCount,
       el("label", { text: "포스터 이미지 (선택)" }),
       el("p", { class: "sub", text: "JPG·PNG·WebP, 최대 10MB. 목록 왼쪽과 상세에 표시하며, 없으면 텍스트만 보여요." }),
       posterInput, posterPreview, el("div", { class: "row" }, [removePoster]), posterFeedback,
@@ -932,7 +1081,7 @@
     renderDays();
 
     function loadForm(t) {
-      editing = t;
+      editing = t; resetPdf(); historySource.value = ""; historyMode.value = "append"; showHistory();
       daysFeedback.hidden = true; daysFeedback.textContent = "";
       importYear.value = t ? t.start_date.slice(0,4) : todayKst().slice(0,4);
       importInput.value=""; importResult=null; importSnapshot=null; importReview.textContent=""; importFeedback.textContent=""; importApply.disabled=true; importAcknowledgement.hidden=true;
@@ -1019,8 +1168,14 @@
     var results = await Promise.all([sb.rpc("admin_get_tournament_listings", { p_limit: 200 }), checkServer()]);
     var result = results[0];
     list.textContent = "";
-    if (result.error) { list.appendChild(message(friendly(result.error))); return; }
+    if (result.error) { historySource.textContent = ""; historySource.appendChild(el("option", { value: "", text: "기록을 불러오지 못했어요. 대회 메뉴를 다시 열어 주세요." })); list.appendChild(message(friendly(result.error))); return; }
     var items = result.data || [];
+    historyRecords = window.TournamentHistory.records(items);
+    historySource.textContent = "";
+    historySource.appendChild(el("option", { value: "", text: historyRecords.length ? "가져올 대회와 날짜를 선택해 주세요" : "가져올 급수·나이대 기록이 없어요" }));
+    historyRecords.forEach(function (record, index) { historySource.appendChild(el("option", { value: String(index), text: record.date + " · " + record.title + " · " + record.groups.length + "행" })); });
+    historySource.disabled = !historyRecords.length;
+    showHistory();
     var card = el("div", { class: "card" }, [el("h2", { text: "등록된 대회" })]);
     if (!items.length) card.appendChild(el("p", { class: "sub", text: "등록된 대회가 없어요." }));
     items.forEach(function (t) {
@@ -1448,9 +1603,10 @@
 
     // 1) 점검 스위치
     var mFeedback = el("div");
-    var mMsg = el("textarea", { maxlength: "120", rows: "2", placeholder: "앱에 보일 안내 (120자 이내, 비우면 기본 문구)" });
+    var mMsg = el("textarea", { id: "maintenance-message", maxlength: "120", rows: "2", placeholder: "앱에 보일 안내 (120자 이내, 비우면 기본 문구)" });
     mMsg.value = m.message || "";
-    var mEnds = el("input", { type: "datetime-local", value: m.ends_at ? kstInput(m.ends_at) : "" });
+    var mEnds = el("input", { type: "datetime-local", "aria-label": "점검 종료 예정", value: m.ends_at ? kstInput(m.ends_at) : "" });
+    var mCopy = noticeCopyHelper({ label: "점검 화면", channel: "maintenance", body: mMsg, end: mEnds });
     var mToggle = el("button", { type: "button", class: mntLive ? "" : "danger", text: mntLive ? "점검 끝내기" : "점검 시작", onclick: async function () {
       mFeedback.textContent = "";
       var turnOn = !mntLive;
@@ -1465,7 +1621,7 @@
       el("h2", { text: "점검" }),
       el("div", { class: "row" }, [el("span", { class: "chip " + (mntLive ? "hidden" : "live"), text: mntLive ? "점검 중 — 앱이 막혀 있어요" : "정상 운영" })]),
       el("p", { class: "sub", text: "점검을 시작하면 앱을 켜거나 돌아오는 사용자에게 점검 화면이 떠요. 종료 시각을 넣어 두면 그 시각 뒤에 저절로 풀려서, 끄는 걸 잊어도 안전해요(한국 시간)." }),
-      el("label", { text: "안내 문구" }), mMsg, el("label", { text: "종료 예정 (비우면 직접 끝낼 때까지)" }), mEnds, mFeedback,
+      mCopy.node, el("label", { for: "maintenance-message", text: "안내 문구" }), mMsg, el("label", { text: "종료 예정 (비우면 직접 끝낼 때까지)" }), mEnds, mFeedback,
       el("div", { class: "row", style: "margin-top:12px" }, [mToggle]),
     ]));
 
@@ -1506,10 +1662,11 @@
     var pvT = el("p", { class: "pv-title" }), pvB = el("p", { class: "pv-body" });
     function syncCardPreview() { pvT.textContent = cTitle.value || "제목이 여기에 보여요"; pvB.textContent = cBody.value; }
     [cTitle, cBody].forEach(function (n) { n.addEventListener("input", syncCardPreview); });
+    var cCopy = noticeCopyHelper({ label: "홈 소식", channel: "home", title: cTitle, body: cBody, onApply: function () { cFeedback.textContent = ""; syncCardPreview(); } });
     function loadCard(c) {
       editing = c; cTitle.value = c ? c.title : ""; cBody.value = c && c.body ? c.body : ""; cUrl.value = c && c.link_url ? c.link_url : ""; cBtn.value = c && c.button_label ? c.button_label : "";
       cStart.value = c ? kstInput(c.starts_at) : ""; cEnd.value = c && c.ends_at ? kstInput(c.ends_at) : ""; cGuest.checked = c ? !!c.show_to_guests : true;
-      cFormTitle.textContent = c ? "홈 소식 카드 수정" : "홈 소식 카드 등록"; cSave.textContent = c ? "수정 저장" : "등록"; cCancel.style.display = c ? "" : "none"; cFeedback.textContent = ""; syncCardPreview();
+      cFormTitle.textContent = c ? "홈 소식 카드 수정" : "홈 소식 카드 등록"; cSave.textContent = c ? "수정 저장" : "등록"; cCancel.style.display = c ? "" : "none"; cFeedback.textContent = ""; cCopy.reset(); syncCardPreview();
     }
     async function submitCard() {
       cFeedback.textContent = "";
@@ -1525,7 +1682,7 @@
     }
     var cardPreview = el("div", { class: "notice-preview" }, [pvT, pvB]);
     content.appendChild(el("div", { class: "card" }, [
-      cFormTitle,
+      cFormTitle, cCopy.node,
       el("p", { class: "sub", text: "앱 홈 맨 위에 카드로 떠요(최대 5개). 사용자가 ✕를 누르면 그 기기에서는 다시 안 보여요. 링크와 버튼 글자를 넣으면 버튼이 생겨요." }),
       el("label", { text: "제목" }), cTitle, el("label", { text: "내용" }), cBody, el("label", { text: "링크" }), cUrl, el("label", { text: "버튼 글자" }), cBtn,
       el("div", { class: "row" }, [el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 시작 (비우면 지금부터)" }), cStart]), el("div", { style: "flex:1;min-width:200px" }, [el("label", { text: "표시 종료 (비우면 계속)" }), cEnd])]),
@@ -1934,6 +2091,113 @@
       next.disabled = state.offset + items.length >= total;
     }
     load();
+  }
+
+  // ---- 이벤트 확인: 닉네임 목록이 이벤트 기간 안의 경기 조건(가입 회원 4명 이상 + 결과 입력)을 채웠는지 본다.
+  // 서버 admin_check_event_participants가 게스트·앱 미가입 회원을 인원에서 빼고 취소된 경기를 제외한다. 읽기 전용.
+  var EVENT_DEFAULT = { start: "2026-12-10", end: "2026-12-31" };
+  var EVENT_MAX_NAMES = 200;
+  function eventError(error) {
+    if (/PGRST202|42883/.test(String(error && error.code)) || /Could not find the function|does not exist/i.test(String(error && error.message)))
+      return "이벤트 확인 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 새로고침해 주세요.";
+    if (/invalid period/i.test(String(error && error.message))) return "기간은 최대 120일까지 확인할 수 있어요.";
+    return friendly(error);
+  }
+  function parseNicknames(text) {
+    var seen = {}, list = [];
+    String(text || "").split(/[\n\r,\t]+/).forEach(function (raw) {
+      var name = raw.trim().replace(/^@/, "").trim();
+      var key = name.toLowerCase();
+      if (name && !seen[key]) { seen[key] = true; list.push(name); }
+    });
+    return list;
+  }
+  function kstDayStart(dateText) { return new Date(dateText + "T00:00:00+09:00").toISOString(); }
+  function kstNextDayStart(dateText) { return new Date(new Date(dateText + "T00:00:00+09:00").getTime() + 86400000).toISOString(); }
+  function eventReason(item) {
+    var sessions = item.sessions || [];
+    if (!item.found) return "가입한 회원 중에 이 닉네임이 없어요. 오타인지 확인해 주세요.";
+    if (!sessions.length) return "이벤트 기간 안에 만든 경기가 없어요.";
+    var enoughPlayers = sessions.filter(function (x) { return x.member_players >= 4; });
+    if (!enoughPlayers.length) {
+      var most = Math.max.apply(null, sessions.map(function (x) { return x.member_players; }));
+      return "가입 회원이 4명 이상인 경기가 없어요. (가장 많은 경기: " + most + "명)";
+    }
+    return "가입 회원 4명 이상인 경기는 있지만, 본인이 뛴 게임 중 결과가 입력된 게임이 없어요.";
+  }
+  function eventSessionLine(x) {
+    var where = x.club_name || "매치룸";
+    var label = (x.title ? x.title + " · " : "") + where + " · " + formatDate(x.created_at).slice(0, 10);
+    return el("div", { class: "event-session" + (x.qualified ? " ok" : "") }, [
+      document.createTextNode((x.qualified ? "✔ " : "") + label + " — 가입 회원 " + x.member_players + "명 · 결과 입력 " + x.my_finished_games + "게임")
+    ]);
+  }
+  function renderEventResult(out, data, copyNote) {
+    out.textContent = "";
+    var items = (data && data.items) || [];
+    var ok = items.filter(function (i) { return i.qualified; });
+    var missing = items.filter(function (i) { return !i.found; });
+    var no = items.filter(function (i) { return i.found && !i.qualified; });
+    var copy = el("button", { type: "button", class: "ghost small", text: "충족자 닉네임 복사", onclick: async function () {
+      var text = ok.map(function (i) { return i.nickname; }).join("\n");
+      try { await navigator.clipboard.writeText(text); copyNote.textContent = "충족자 " + ok.length + "명의 닉네임을 복사했어요."; }
+      catch (e) { copyNote.textContent = "복사하지 못했어요. 아래 표에서 직접 선택해 복사해 주세요."; }
+    } });
+    copy.disabled = !ok.length;
+    out.appendChild(el("div", { class: "event-summary", role: "status" }, [
+      el("span", { class: "chip", text: "확인 " + items.length + "명" }),
+      el("span", { class: "chip live", text: "충족 " + ok.length + "명" }),
+      el("span", { class: "chip warn", text: "미충족 " + no.length + "명" }),
+      el("span", { class: "chip hidden", text: "없는 닉네임 " + missing.length + "명" }),
+      copy
+    ]));
+    if (!items.length) { out.appendChild(el("p", { class: "sub", text: "확인할 닉네임이 없어요." })); return; }
+    var rows = items.map(function (i) {
+      var chip = !i.found ? el("span", { class: "chip hidden", text: "없는 닉네임" }) : i.qualified ? el("span", { class: "chip live", text: "충족" }) : el("span", { class: "chip warn", text: "미충족" });
+      var status = el("div", {}, [chip]);
+      if (!i.qualified) status.appendChild(el("div", { class: "event-reason", text: eventReason(i) }));
+      var detail = el("div", {}, (i.sessions || []).slice(0, 3).map(eventSessionLine));
+      if ((i.session_count || 0) > 3) detail.appendChild(el("div", { class: "event-session", text: "그 외 " + (i.session_count - 3) + "건" }));
+      return [i.nickname, status, i.found ? (i.qualified_count + "건 / 전체 " + i.session_count + "건") : "-", detail];
+    });
+    var headers = ["닉네임", "결과", "인정 경기", "경기 내역"];
+    out.appendChild(el("div", { class: "table-wrap deletion-table-wrap", tabindex: "0", role: "region", "aria-label": "이벤트 조건 확인 결과" }, [
+      el("table", { class: "deletion-table event-table" }, [
+        el("thead", {}, [el("tr", {}, headers.map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+        el("tbody", {}, rows.map(function (cells) { return el("tr", {}, cells.map(function (c) { return el("td", {}, [typeof c === "string" ? document.createTextNode(c) : c]); })); }))
+      ])
+    ]));
+  }
+  function renderEventCheck(content) {
+    content.textContent = "";
+    var start = el("input", { type: "date", id: "event-start", value: EVENT_DEFAULT.start });
+    var end = el("input", { type: "date", id: "event-end", value: EVENT_DEFAULT.end });
+    var names = el("textarea", { id: "event-names", rows: "8", "aria-label": "확인할 닉네임 목록", placeholder: "DM·댓글로 받은 앱 닉네임을 한 줄에 하나씩 붙여넣으세요. 쉼표로 나눠도 돼요." });
+    var note = el("p", { class: "sub", role: "status" });
+    var out = el("div", { class: "event-result" });
+    var run = el("button", { type: "button", text: "조건 확인" });
+    run.addEventListener("click", async function () {
+      note.textContent = ""; out.textContent = "";
+      var list = parseNicknames(names.value);
+      if (!list.length) { out.appendChild(message("확인할 닉네임을 붙여넣어 주세요.")); return; }
+      if (list.length > EVENT_MAX_NAMES) { out.appendChild(message("한 번에 " + EVENT_MAX_NAMES + "명까지 확인할 수 있어요. 나눠서 확인해 주세요.")); return; }
+      if (!start.value || !end.value || end.value < start.value) { out.appendChild(message("이벤트 기간의 시작일과 마감일을 확인해 주세요.")); return; }
+      run.disabled = true; run.textContent = "확인 중…";
+      var r = await sb.rpc("admin_check_event_participants", { p_nicknames: list, p_from: kstDayStart(start.value), p_to: kstNextDayStart(end.value) });
+      run.disabled = false; run.textContent = "조건 확인";
+      if (r.error) { out.appendChild(message(eventError(r.error))); return; }
+      renderEventResult(out, r.data, note);
+    });
+    content.appendChild(el("section", { class: "card" }, [
+      panelHeading("참여 조건 확인", "이벤트 기간(한국 시간) 안에 만든 경기에서 앱에 가입한 선수가 4명 이상이고, 본인이 뛴 게임 중 결과가 입력된 게임이 1개 이상이면 충족이에요. 게스트·앱 미가입 회원은 인원에 세지 않고, 취소된 경기는 제외해요."),
+      el("div", { class: "event-form" }, [
+        el("div", { class: "field" }, [el("label", { for: "event-start", text: "시작일" }), start]),
+        el("div", { class: "field" }, [el("label", { for: "event-end", text: "마감일" }), end])
+      ]),
+      el("label", { for: "event-names", text: "닉네임 목록" }), names,
+      el("div", { class: "row event-actions" }, [run]), note
+    ]));
+    content.appendChild(out);
   }
 
   // ---- 탈퇴 현황: 현재 대기 목록 / 최종 삭제된 계정의 월별 집계 / 보관 중인 기타 의견.
