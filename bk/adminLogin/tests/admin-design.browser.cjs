@@ -5,11 +5,26 @@ try { playwright = require('playwright'); } catch (_) { playwright = require('/U
 const site = path.resolve(__dirname, '../../..');
 const shots = process.env.ADMIN_SCREENSHOT_DIR || '/private/tmp/baecock-admin-design';
 const mock = `
-window.testState = { calls: [], loggedIn: false, failServer: false, empty: false };
+window.testState = { calls: [], loggedIn: false, failServer: false, empty: false, deletionMode: 'normal' };
 window.supabase = { createClient: () => ({
  auth: { getSession: async () => ({data:{session: testState.loggedIn ? {} : null}}), signInWithPassword: async () => { testState.loggedIn = true; return {}; }, signOut: async () => { testState.loggedIn = false; return {}; } },
  rpc: async (name, args) => {
   testState.calls.push({name, args});
+  if (['admin_get_deletion_summary','admin_list_pending_deletions','admin_list_deletion_notes'].includes(name)) {
+   if(testState.deletionMode==='missing') return {error:{code:'PGRST202',message:'missing function'}};
+   const empty=testState.deletionMode==='empty',paging=testState.deletionMode==='paging';
+   if(name==='admin_get_deletion_summary') {
+    if(args.p_months===6) await new Promise(resolve=>setTimeout(resolve,180));
+    const monthly=Array.from({length:args.p_months},(_,i)=>({month:new Date(Date.UTC(2026,12-args.p_months+i,1)).toISOString().slice(0,10),count:empty?0:(i%4)+1}));
+    const total=monthly.reduce((sum,m)=>sum+m.count,0);
+    return {data:{from_month:monthly[0].month,to_month:'2026-12-01',completed_in_period:total,completed_this_month:monthly.at(-1).count,pending:empty?0:2,grace:empty?0:1,ready:empty?0:1,monthly,reasons:empty?[]:[{category:'frequent_errors',count:total-2},{category:'other',count:2}]}};
+   }
+   const total=empty?0:paging?(name==='admin_list_pending_deletions'?51:26):2;
+   return {data:{total,items:Array.from({length:Math.max(0,Math.min(args.p_limit,total-args.p_offset))},(_,i)=>{
+    const n=args.p_offset+i+1;
+    return name==='admin_list_pending_deletions'?{name:'탈퇴 대기 회원 '+n,nickname:'테스트 회원',requested_at:n%2?'2026-12-05T09:00:00Z':'2026-11-28T09:00:00Z',eligible_at:n%2?'2026-12-12T09:00:00Z':'2026-12-05T09:00:00Z',is_ready:n%2===0,reason_category:n%2?'other':'frequent_errors',reason:n%2?'직접 입력한 사유':null}:{month:'2026-12-01',reason:n===1?(testState.deletionMode==='xss'?'<img src=x onerror=alert(1)> 화면 이용이 어려워요':'동호회 활동을 쉬게 되어 잠시 탈퇴해요.'):'자주 쓰는 기능을 더 쉽게 찾을 수 있으면 좋겠어요. '+n};
+   })}};
+  }
   if (name === 'admin_status') return {data:{is_admin:true}};
   if (name === 'admin_get_summary') return {data:{members:1284,new_members_7d:42,clubs:86,pending_reports:testState.empty?0:3}};
   if (name === 'admin_get_server_status') return testState.failServer ? {error:{message:'offline'}} : {data:{db_bytes:142*1024*1024,storage:[{bucket:'photos',files:300,bytes:210*1024*1024}],mau_30d:846,push_pending:0,cron_log_rows:80,cron_log_bytes:1024}};
@@ -57,7 +72,7 @@ window.supabase = { createClient: () => ({
   assert.equal(await page.locator('.metric').count(),4);
   assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-dashboard');
   await page.screenshot({path:path.join(shots,'dashboard-desktop.png'),fullPage:true});
-  for (const id of ['reports','members','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
+  for (const id of ['reports','members','deletions','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
    await page.locator('#nav-'+id).click();
    await page.waitForTimeout(80);
    assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-'+id);
@@ -68,6 +83,36 @@ window.supabase = { createClient: () => ({
     await page.screenshot({path:path.join(shots,'members-desktop.png'),fullPage:true});
    }
   }
+  await page.locator('#nav-deletions').click();
+  await page.locator('.deletion-stat').first().waitFor();
+  assert.equal(await page.locator('.deletion-chart li').count(),12);
+  await page.evaluate(()=>testState.deletionMode='xss');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('<img src=x onerror=alert(1)> 화면 이용이 어려워요',{exact:true}).waitFor();
+  assert.equal(await page.locator('.deletion-notes img').count(),0,'feedback must be text, not HTML');
+  await page.evaluate(()=>testState.deletionMode='normal');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.locator('.deletion-stat').first().waitFor();
+  await page.screenshot({path:path.join(shots,'deletions-desktop.png'),fullPage:true});
+  await page.getByLabel('탈퇴 집계 기간',{exact:true}).selectOption('6');
+  await page.getByLabel('탈퇴 집계 기간',{exact:true}).selectOption('3');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('.deletion-chart li').count(),3,'late response must not replace selected period');
+  await page.evaluate(()=>testState.deletionMode='paging');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByRole('button',{name:'탈퇴 대기 다음 페이지',exact:true}).click();
+  await page.getByText('탈퇴 대기 회원 51',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'기타 의견 다음 페이지',exact:true}).click();
+  await page.getByText('자주 쓰는 기능을 더 쉽게 찾을 수 있으면 좋겠어요. 26',{exact:true}).waitFor();
+  await page.evaluate(()=>testState.deletionMode='missing');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('탈퇴 현황 조회 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).first().waitFor();
+  assert.equal(await page.locator('.deletion-stat').count(),0,'unavailable API must not appear as zero members');
+  await page.evaluate(()=>testState.deletionMode='empty');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('현재 탈퇴를 기다리는 회원이 없어요.',{exact:true}).waitFor();
+  await page.getByText('선택한 기간에 보관 중인 기타 의견이 없어요.',{exact:true}).waitFor();
+  await page.evaluate(()=>testState.deletionMode='normal');
   await page.locator('#nav-dashboard').click();
   await page.getByText('오늘의 운영 현황',{exact:true}).waitFor();
   await page.emulateMedia({colorScheme:'dark'});
@@ -90,10 +135,11 @@ window.supabase = { createClient: () => ({
    await page.screenshot({path:path.join(shots,'dashboard-'+width+'.png'),fullPage:true});
   }
   await page.setViewportSize({width:390,height:844});
-  for (const id of ['reports','members','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
+  for (const id of ['reports','members','deletions','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server']) {
    await page.getByRole('button',{name:'메뉴',exact:true}).click();
    await page.locator('#nav-'+id).click(); await page.waitForTimeout(80);
    assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'mobile overflow: '+id);
+   if(id==='deletions') await page.screenshot({path:path.join(shots,'deletions-mobile.png'),fullPage:true});
   }
   await page.setViewportSize({width:1440,height:1120});
   await page.evaluate(() => { testState.failServer=true; });
@@ -108,6 +154,6 @@ window.supabase = { createClient: () => ({
   await page.getByRole('heading',{name:'운영자 로그인'}).waitFor();
   assert.deepEqual(await page.evaluate(() => cspErrors),[],'actual CSP must permit fonts, styles, logo and scripts');
   assert.deepEqual(blocked,[],'no external requests'); assert.deepEqual(errors,[],'no browser errors');
-  console.log('PASS: login/logout, logo, 13 admin pages, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
+  console.log('PASS: login/logout, logo, 14 admin pages, deletion stats/period/pagination/empty/missing API/text safety, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
  } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exit(1);});
