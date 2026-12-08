@@ -2330,15 +2330,29 @@
     });
     return people;
   }
-  // 같은 사람의 칸이 서로 떨어지도록 한 바퀴씩 돌아가며 놓는다(1바퀴: 모두, 2바퀴: 칸이 더 있는 사람).
-  // 같은 사람의 칸은 이름도 색도 같다.
+  // 룰렛 칸 순서는 보안 난수로 무작위로 섞되, 같은 사람의 칸이 서로 옆에 오지 않게 다시 섞는다(맨 끝과 맨 앞도 이웃).
+  // 칸이 한 사람에게 너무 몰려 피할 수 없으면 옆에 붙는 쌍이 가장 적은 배치를 쓴다. 같은 사람의 칸은 이름도 색도 같다.
+  function secureInt(n) { return Math.floor(secureFraction() * n); }
+  function shuffledCopy(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = secureInt(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function sameNeighbours(entries) {
+    var n = entries.length, bad = 0;
+    if (n < 3) return 0;
+    for (var i = 0; i < n; i++) if (entries[i].key === entries[(i + 1) % n].key) bad++;
+    return bad;
+  }
   function buildWheelEntries(people) {
-    var entries = [], rounds = Math.max.apply(null, people.map(function (p) { return p.copies; }).concat([1]));
-    for (var r = 1; r <= rounds; r++) people.forEach(function (p) {
-      if (p.copies >= r) entries.push({ key: p.key, name: p.name, label: p.name });
-    });
-    assignWheelColors(entries);
-    return entries;
+    var entries = [], best = null, bestBad = Infinity;
+    people.forEach(function (p) { for (var c = 0; c < p.copies; c++) entries.push({ key: p.key, name: p.name, label: p.name }); });
+    for (var t = 0; t < 300 && bestBad > 0; t++) {
+      var a = shuffledCopy(entries), bad = sameNeighbours(a);
+      if (bad < bestBad) { best = a; bestBad = bad; }
+    }
+    assignWheelColors(best);
+    return best;
   }
   // 색은 사람 단위로 정한다. 이웃한 칸의 다른 사람과 같은 색이 되지 않게 고른다.
   function assignWheelColors(entries) {

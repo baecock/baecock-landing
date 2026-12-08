@@ -161,10 +161,25 @@ window.supabase = { createClient: () => ({
   await page.getByText('참가 5명 · 룰렛 칸 6개',{exact:true}).waitFor();
   await page.getByRole('button',{name:'룰렛 만들기',exact:true}).click();
   assert.equal(await page.locator('.draw-canvas').getAttribute('data-segments'),'6','a repeated name gives one extra slice');
+  for (let k=0;k<6;k++) {
+   await page.getByRole('button',{name:'명단으로 돌아가기',exact:true}).click();
+   await page.locator('#draw-names').fill('가\n나\n다 x2');
+   await page.locator('#draw-count').fill('1');
+   await page.getByRole('button',{name:'룰렛 만들기',exact:true}).click();
+   const ring=(await page.locator('.draw-canvas').getAttribute('data-labels')).split('|');
+   ring.forEach((name,i)=>assert.notEqual(name,ring[(i+1)%ring.length],'last person with a bonus is not placed next to itself'));
+  }
+  await page.getByRole('button',{name:'명단으로 돌아가기',exact:true}).click();
+  await page.locator('#draw-names').fill('김하늘\n이도윤\n박서연\n최민준\n정유진\n이도윤');
+  await page.locator('#draw-count').fill('2');
+  await page.getByRole('button',{name:'룰렛 만들기',exact:true}).click();
   const labels=(await page.locator('.draw-canvas').getAttribute('data-labels')).split('|');
   const colors=(await page.locator('.draw-canvas').getAttribute('data-colors')).split('|');
-  assert.deepEqual(labels,['김하늘','이도윤','박서연','최민준','정유진','이도윤'],'a repeated name keeps the same label (no suffix)');
-  assert.equal(colors[1],colors[5],'slices of the same person share one color');
+  assert.deepEqual([...labels].sort(),['김하늘','박서연','이도윤','이도윤','정유진','최민준'].sort(),'a repeated name keeps the same label (no suffix)');
+  labels.forEach((name,i)=>assert.notEqual(name,labels[(i+1)%labels.length]||'','copies of one person are not next to each other: '+i));
+  const colorsByName={};
+  labels.forEach((name,i)=>{(colorsByName[name]=colorsByName[name]||new Set()).add(colors[i]);});
+  Object.keys(colorsByName).forEach(name=>assert.equal(colorsByName[name].size,1,'slices of the same person share one color: '+name));
   assert.equal(await page.locator('.draw-roster li').count(),5,'roster lists each person once');
   assert((await page.locator('.draw-roster li',{hasText:'이도윤'}).textContent()).includes('x2'),'roster shows the slice count');
   labels.forEach((name,i)=>{const j=(i+1)%labels.length;if(labels[j]!==name)assert.notEqual(colors[i],colors[j],'neighbouring slices of different people differ in color: '+i);});
