@@ -161,6 +161,13 @@ window.supabase = { createClient: () => ({
   await page.getByText('참가 5명 · 룰렛 칸 6개',{exact:true}).waitFor();
   await page.getByRole('button',{name:'룰렛 만들기',exact:true}).click();
   assert.equal(await page.locator('.draw-canvas').getAttribute('data-segments'),'6','a repeated name gives one extra slice');
+  const labels=(await page.locator('.draw-canvas').getAttribute('data-labels')).split('|');
+  const colors=(await page.locator('.draw-canvas').getAttribute('data-colors')).split('|');
+  assert.deepEqual(labels,['김하늘','이도윤','박서연','최민준','정유진','이도윤'],'a repeated name keeps the same label (no suffix)');
+  assert.equal(colors[1],colors[5],'slices of the same person share one color');
+  assert.equal(await page.locator('.draw-roster li').count(),5,'roster lists each person once');
+  assert((await page.locator('.draw-roster li',{hasText:'이도윤'}).textContent()).includes('x2'),'roster shows the slice count');
+  labels.forEach((name,i)=>{const j=(i+1)%labels.length;if(labels[j]!==name)assert.notEqual(colors[i],colors[j],'neighbouring slices of different people differ in color: '+i);});
   await page.getByRole('button',{name:'돌리기',exact:true}).click();
   await page.getByText('당첨: ',{exact:false}).waitFor();
   const first=await drawStatus();
@@ -169,6 +176,7 @@ window.supabase = { createClient: () => ({
   await page.screenshot({path:path.join(shots,'draw-desktop.png'),fullPage:true});
   await page.getByRole('button',{name:'확정하고 다음 추첨',exact:true}).click();
   assert.equal(await page.locator('.draw-winners li').count(),1);
+  assert.equal(await page.locator('.draw-roster li.gone').count(),1,'a confirmed winner is greyed out in the roster');
   assert.equal(await page.locator('.draw-canvas').getAttribute('data-segments'),first==='이도윤'?'4':'5','every slice of the winner is removed');
   await page.getByRole('button',{name:'돌리기',exact:true}).click();
   await page.getByText('당첨: ',{exact:false}).waitFor();

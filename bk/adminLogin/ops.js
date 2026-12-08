@@ -2313,7 +2313,7 @@
   // 화살표 아래 칸을 읽어 당첨자를 정하므로 "화면에 보이는 칸 = 당첨자"가 항상 같다. 같은 이름의 칸 수만큼 확률이 늘어난다.
   var drawSeedNames = [];
   var WHEEL_COLORS = ["#EF4444", "#F59E0B", "#22C55E", "#3083FF", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316"];
-  var WHEEL_MAX_ENTRIES = 300, WHEEL_MAX_COPIES = 9, WHEEL_TAU = Math.PI * 2, CIRCLED = ["", "", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
+  var WHEEL_MAX_ENTRIES = 300, WHEEL_MAX_COPIES = 9, WHEEL_TAU = Math.PI * 2;
   function parseDrawEntries(text) {
     // 같은 이름이 여러 줄이면 그 줄 수만큼 칸이 늘어난다(스토리 보너스). 이름이 같은 다른 사람은 "김하늘2"처럼 구분해서 적는다.
     // " x2"처럼 공백 뒤 x와 숫자를 붙이면 그 개수만큼 한 줄로 넣을 수 있다.
@@ -2330,24 +2330,37 @@
     });
     return people;
   }
-  // 같은 사람의 칸이 서로 떨어지도록 한 바퀴씩 돌아가며 놓는다(1바퀴: 모두, 2바퀴: 보너스 있는 사람).
+  // 같은 사람의 칸이 서로 떨어지도록 한 바퀴씩 돌아가며 놓는다(1바퀴: 모두, 2바퀴: 칸이 더 있는 사람).
+  // 같은 사람의 칸은 이름도 색도 같다.
   function buildWheelEntries(people) {
     var entries = [], rounds = Math.max.apply(null, people.map(function (p) { return p.copies; }).concat([1]));
     for (var r = 1; r <= rounds; r++) people.forEach(function (p) {
-      if (p.copies >= r) entries.push({ key: p.key, name: p.name, label: p.name + CIRCLED[r] });
+      if (p.copies >= r) entries.push({ key: p.key, name: p.name, label: p.name });
     });
+    assignWheelColors(entries);
     return entries;
+  }
+  // 색은 사람 단위로 정한다. 이웃한 칸의 다른 사람과 같은 색이 되지 않게 고른다.
+  function assignWheelColors(entries) {
+    var n = entries.length, colorOf = {}, order = [];
+    entries.forEach(function (e) { if (order.indexOf(e.key) < 0) order.push(e.key); });
+    order.forEach(function (key, idx) {
+      var used = {};
+      entries.forEach(function (e, i) {
+        if (e.key !== key) return;
+        [entries[(i + n - 1) % n], entries[(i + 1) % n]].forEach(function (nb) { if (nb.key !== key && colorOf[nb.key] != null) used[colorOf[nb.key]] = true; });
+      });
+      var pick = idx % WHEEL_COLORS.length;
+      for (var k = 0; k < WHEEL_COLORS.length; k++) { var c = (idx + k) % WHEEL_COLORS.length; if (!used[c]) { pick = c; break; } }
+      colorOf[key] = pick;
+    });
+    entries.forEach(function (e) { e.color = WHEEL_COLORS[colorOf[e.key]]; });
   }
   function wheelIndexAt(rotation, count) {
     var a = ((-rotation % WHEEL_TAU) + WHEEL_TAU) % WHEEL_TAU;
     return Math.min(count - 1, Math.floor(a / (WHEEL_TAU / count)));
   }
   function secureFraction() { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] / 4294967296; }
-  function wheelColor(i, n) {
-    var c = i % WHEEL_COLORS.length;
-    if (n > 1 && i === n - 1 && c === 0) c = 4; // 마지막 칸이 첫 칸과 같은 색이면 바꾼다
-    return WHEEL_COLORS[c];
-  }
   function paintWheel(canvas, entries, rotation, highlight) {
     var W = 600, H = 620, cx = 300, cy = 330, R = 280, dpr = window.devicePixelRatio || 1;
     if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
@@ -2360,10 +2373,10 @@
       var start = -Math.PI / 2 + rotation + i * seg, dim = highlight != null && highlight !== i;
       ctx.globalAlpha = dim ? 0.35 : 1;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, start, start + seg); ctx.closePath();
-      ctx.fillStyle = wheelColor(i, n); ctx.fill();
+      ctx.fillStyle = e.color; ctx.fill();
       ctx.lineWidth = n > 80 ? 1 : 2; ctx.strokeStyle = "#fff"; ctx.stroke();
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(start + seg / 2);
-      ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+      ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.globalAlpha = dim ? 0.85 : 1; ctx.fillStyle = dim ? "#334155" : "#fff";
       var text = e.label.length > maxChars ? e.label.slice(0, maxChars - 1) + "…" : e.label;
       ctx.fillText(text, R - 16, 0); ctx.restore();
     });
@@ -2399,11 +2412,11 @@
         if (people.length < 2) { out.appendChild(message("참가자가 2명 이상이어야 해요.")); return; }
         if (entries.length > WHEEL_MAX_ENTRIES) { out.appendChild(message("룰렛 칸은 최대 " + WHEEL_MAX_ENTRIES + "개까지예요.")); return; }
         if (!(target >= 1) || target > people.length) { out.appendChild(message("뽑을 인원은 1명 이상, 참가자 수 이하로 정해 주세요.")); return; }
-        state = { entries: entries, all: entries.slice(), people: people.length, target: target, winners: [], rotation: 0, candidate: null, spinning: false, started: new Date() };
+        state = { entries: entries, all: entries.slice(), people: people.length, target: target, winners: [], gone: {}, rotation: 0, candidate: null, spinning: false, started: new Date() };
         renderWheel();
       });
       content.appendChild(el("section", { class: "card" }, [
-        panelHeading("추첨 명단", "한 줄에 한 명씩 넣어요. 같은 이름을 여러 줄 넣으면 그 줄 수만큼 룰렛 칸이 늘어나요(스토리 보너스, 칸 이름에 ②가 붙어요). 같은 이름은 같은 사람으로 보니, 이름이 같은 다른 사람은 이름 뒤에 2처럼 붙여 구분해 주세요. 한 줄에 \"이도윤 x2\"처럼 적어도 돼요."),
+        panelHeading("추첨 명단", "한 줄에 한 명씩 넣어요. 같은 이름을 여러 줄 넣으면 그 줄 수만큼 룰렛 칸이 늘어나고(스토리 보너스), 같은 사람의 칸은 이름도 색도 같아요. 같은 이름은 같은 사람으로 보니, 이름이 같은 다른 사람은 이름 뒤에 2처럼 붙여 구분해 주세요. 한 줄에 \"이도윤 x2\"처럼 적어도 돼요."),
         el("label", { for: "draw-names", text: "참가자" }), names,
         el("div", { class: "event-form" }, [el("div", { class: "field" }, [el("label", { for: "draw-count", text: "뽑을 인원" }), count])]),
         info, el("div", { class: "row event-actions" }, [make])
@@ -2418,11 +2431,35 @@
       var actions = el("div", { class: "draw-actions" });
       var winnersList = el("ol", { class: "draw-winners" });
       var side = el("section", { class: "card" });
+      var roster = el("section", { class: "card" });
       var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-      function paint() { paintWheel(canvas, state.entries, state.rotation, state.candidate); canvas.setAttribute("data-segments", String(state.entries.length)); }
+      function paint() {
+        paintWheel(canvas, state.entries, state.rotation, state.candidate);
+        canvas.setAttribute("data-segments", String(state.entries.length));
+        canvas.setAttribute("data-labels", state.entries.map(function (e) { return e.label; }).join("|"));
+        canvas.setAttribute("data-colors", state.entries.map(function (e) { return e.color; }).join("|"));
+      }
       function removePerson(key) { state.entries = state.entries.filter(function (e) { return e.key !== key; }); state.candidate = null; }
       function finished() { return state.winners.length >= state.target || !state.entries.length; }
+      function drawRoster() {
+        var people = [], byKey = {};
+        state.all.forEach(function (e) { if (!byKey[e.key]) { byKey[e.key] = { key: e.key, name: e.name, color: e.color, copies: 0 }; people.push(byKey[e.key]); } byKey[e.key].copies++; });
+        var left = people.filter(function (x) { return !state.gone[x.key]; }).length;
+        var on = state.candidate != null && state.entries[state.candidate] ? state.entries[state.candidate].key : null;
+        roster.textContent = "";
+        roster.appendChild(panelHeading("룰렛 명단", "남은 " + left + "명 · 이름 옆 x숫자는 룰렛 칸 수예요."));
+        roster.appendChild(el("ul", { class: "draw-roster" }, people.map(function (x) {
+          var gone = state.gone[x.key];
+          return el("li", { class: (gone ? "gone" : "") + (on === x.key ? " on" : "") }, [
+            el("span", { class: "swatch", style: "background:" + x.color, "aria-hidden": "true" }),
+            el("span", { class: "nm", text: x.name }),
+            gone ? el("span", { class: "chip", text: gone === "win" ? "당첨" : "제외" }) : null,
+            el("span", { class: "chip mult", text: "x" + x.copies })
+          ]);
+        })));
+      }
       function drawSide() {
+        drawRoster();
         side.textContent = "";
         side.appendChild(panelHeading("당첨자 " + state.winners.length + " / " + state.target + "명", "참가 " + state.people + "명 · 처음 룰렛 칸 " + state.all.length + "개"));
         winnersList.textContent = "";
@@ -2447,12 +2484,12 @@
           var who = state.entries[state.candidate];
           var last = state.winners.length + 1 >= state.target;
           actions.appendChild(el("button", { type: "button", text: last ? "확정하고 마치기" : "확정하고 다음 추첨", onclick: function () {
-            state.winners.push(who.name); removePerson(who.key);
+            state.winners.push(who.name); state.gone[who.key] = "win"; removePerson(who.key);
             status.textContent = finished() ? "추첨이 끝났어요. 당첨자 " + state.winners.length + "명" : "다음 추첨을 시작하세요.";
             paint(); drawSide(); drawActions();
           } }));
           actions.appendChild(el("button", { type: "button", class: "ghost", text: "조건 안 맞음 · 제외하고 다시", onclick: function () {
-            removePerson(who.key); status.textContent = who.name + "님을 제외했어요. 다시 돌려 주세요.";
+            removePerson(who.key); state.gone[who.key] = "out"; status.textContent = who.name + "님을 제외했어요. 다시 돌려 주세요.";
             paint(); drawSide(); drawActions();
           } }));
           return;
@@ -2475,12 +2512,12 @@
           state.candidate = wheelIndexAt(state.rotation, state.entries.length);
           paint();
           status.textContent = "당첨: " + state.entries[state.candidate].name + "님!";
-          drawActions();
+          drawRoster(); drawActions();
         }
         requestAnimationFrame(step);
       }
       content.appendChild(el("div", { class: "draw-layout" }, [
-        el("section", { class: "card draw-wheel" }, [canvas, status, actions]), side
+        el("section", { class: "card draw-wheel" }, [canvas, status, actions]), el("div", { class: "draw-side" }, [side, roster])
       ]));
       paint(); drawSide(); drawActions();
     }

@@ -430,3 +430,11 @@ button.tl-delete-listing { color:var(--danger); }
 .draw-actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
 .draw-winners { margin:8px 0 4px; padding-left:22px; } .draw-winners li { margin:6px 0; font-size:15px; font-weight:600; }
 @media (max-width:1100px) { .draw-layout { grid-template-columns:minmax(0,1fr); } }
+.draw-side { display:grid; gap:16px; }
+.draw-roster { list-style:none; margin:8px 0 0; padding:0; max-height:380px; overflow:auto; }
+.draw-roster li { display:flex; align-items:center; gap:10px; padding:7px 6px; border-radius:8px; font-size:14px; }
+.draw-roster li.on { background:var(--bg); font-weight:700; }
+.draw-roster li.gone .nm { text-decoration:line-through; } .draw-roster li.gone { opacity:.5; }
+.draw-roster .swatch { width:14px; height:14px; border-radius:50%; flex:none; }
+.draw-roster .nm { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.draw-roster .mult { margin-left:auto; } .draw-roster .gone + .mult, .draw-roster li .chip:not(.mult) { margin-left:auto; } .draw-roster li .chip:not(.mult) + .mult { margin-left:0; }
