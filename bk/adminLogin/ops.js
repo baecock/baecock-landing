@@ -175,7 +175,7 @@
   // ---- 관리 화면 틀: 왼쪽 메뉴 + 위 제목줄 + 본문(2026-12-03). 메뉴를 더하려면 NAV에 한 줄만 더한다.
   var NAV = [
     { group: "현황", items: [["dashboard", "현황판"]] },
-    { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"], ["events", "이벤트 확인"]] },
+    { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"], ["events", "이벤트 확인"], ["draw", "이벤트 추첨"]] },
     { group: "콘텐츠", items: [["notices", "공지"], ["tournaments", "대회 일정"], ["news", "뉴스"]] },
     { group: "알림", items: [["notif_kinds", "알림 문구"], ["notif_send", "수동 발송"]] },
     { group: "앱 설정", items: [["appstatus", "점검·버전·소식"], ["ads", "광고"], ["reviewer", "심사관 로그인"]] },
@@ -192,6 +192,7 @@
     deletions: "탈퇴 대기 회원과 월별 탈퇴 사유·의견을 확인하세요.",
     members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
     events: "출시 이벤트 참여자가 경기 조건을 채웠는지 프로필 이름으로 확인하세요.",
+    draw: "확인을 마친 명단으로 룰렛을 돌려 당첨자를 뽑으세요.",
     notices: "앱에 표시할 공지를 작성하고 게시 기간을 관리하세요.", tournaments: "대회 일정과 참가 정보를 등록하세요.",
     news: "배드민턴 뉴스와 노출 제외 규칙을 관리하세요.", notif_kinds: "상황별 알림 문구와 발송 여부를 설정하세요.",
     notif_send: "받는 사람과 내용을 확인한 뒤 운영 알림을 보내세요.", appstatus: "서비스 점검, 앱 버전, 홈 소식을 관리하세요.",
@@ -205,6 +206,7 @@
     deletions: ["M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 9h6"],
     clubs: ["M3 21V7l9-4 9 4v14H3Z M9 21v-7h6v7 M7 9h.01 M17 9h.01"],
     events: ["M20 12v10H4V12 M2 7h20v5H2z M12 22V7 M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Z M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7Z"],
+    draw: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z", "M12 12V2", "M12 12l7.07-7.07", "M12 12l7.07 7.07", "M12 12l-7.07 7.07", "M12 12l-7.07-7.07"],
     notices: ["M3 10v4h4l12 5V5L7 10H3Z M7 14l2 7h4l-2-5"],
     tournaments: ["M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M8 14h2 M14 14h2 M8 18h2"],
     news: ["M4 3h16v18H4z M8 7h8 M8 11h8 M8 15h3 M8 18h8"],
@@ -261,6 +263,7 @@
     else if (tab === "deletions") renderDeletions(content);
     else if (tab === "clubs") renderClubs(content);
     else if (tab === "events") renderEventCheck(content);
+    else if (tab === "draw") renderDraw(content);
     else if (tab === "notices") renderNotices(content);
     else if (tab === "tournaments") renderTournaments(content);
     else if (tab === "appstatus") renderAppStatus(content);
@@ -2232,13 +2235,18 @@
       catch (e) { copyNote.textContent = "복사하지 못했어요. 아래 표에서 직접 선택해 복사해 주세요."; }
     } });
     copy.disabled = !ok.length;
+    var toDraw = el("button", { type: "button", class: "ghost small", text: "추첨 명단으로 보내기", onclick: function () {
+      drawSeedNames = ok.map(function (i) { return i.nickname; });
+      renderApp("draw");
+    } });
+    toDraw.disabled = !ok.length;
     out.appendChild(el("div", { class: "event-summary", role: "status" }, [
       el("span", { class: "chip", text: "확인 " + items.length + "명" }),
       el("span", { class: "chip live", text: "충족 " + count("ok") + "명" }),
       el("span", { class: "chip warn", text: "미충족 " + count("no") + "명" }),
       count("ambiguous") ? el("span", { class: "chip soon", text: "동명이인 확인 필요 " + count("ambiguous") + "명" }) : null,
       el("span", { class: "chip hidden", text: "없는 이름 " + count("missing") + "명" }),
-      copy
+      copy, toDraw
     ]));
     if (!items.length) { out.appendChild(el("p", { class: "sub", text: "확인할 이름이 없어요." })); return; }
     var rows = items.map(function (i, n) {
@@ -2298,6 +2306,185 @@
       el("div", { class: "row event-actions" }, [run]), note
     ]));
     content.appendChild(out);
+  }
+
+  // ---- 이벤트 추첨: 큰 룰렛판. 브라우저에서만 돌아가고 서버·앱 데이터는 쓰지 않는다.
+  // 룰렛은 화면 위쪽 가운데 화살표가 가리키는 칸이 당첨이다. 멈출 각도를 무작위로 정하고(crypto), 그 각도에서
+  // 화살표 아래 칸을 읽어 당첨자를 정하므로 "화면에 보이는 칸 = 당첨자"가 항상 같다. 같은 이름의 칸 수만큼 확률이 늘어난다.
+  var drawSeedNames = [];
+  var WHEEL_COLORS = ["#EF4444", "#F59E0B", "#22C55E", "#3083FF", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316"];
+  var WHEEL_MAX_ENTRIES = 300, WHEEL_MAX_COPIES = 9, WHEEL_TAU = Math.PI * 2, CIRCLED = ["", "", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
+  function parseDrawEntries(text) {
+    // 같은 이름이 여러 줄이면 그 줄 수만큼 칸이 늘어난다(스토리 보너스). 이름이 같은 다른 사람은 "김하늘2"처럼 구분해서 적는다.
+    // " x2"처럼 공백 뒤 x와 숫자를 붙이면 그 개수만큼 한 줄로 넣을 수 있다.
+    var people = [], byKey = {};
+    String(text || "").split(/[\n\r,]+/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      var copies = 1, m = line.match(/^(.*?)\s+[x×*]\s*([2-9])$/i);
+      if (m && m[1].trim()) { line = m[1].trim(); copies = Number(m[2]); }
+      var key = line.toLowerCase(), p = byKey[key];
+      if (p) { p.copies = Math.min(WHEEL_MAX_COPIES, p.copies + copies); return; }
+      p = byKey[key] = { name: line, key: key, copies: Math.min(WHEEL_MAX_COPIES, copies) };
+      people.push(p);
+    });
+    return people;
+  }
+  // 같은 사람의 칸이 서로 떨어지도록 한 바퀴씩 돌아가며 놓는다(1바퀴: 모두, 2바퀴: 보너스 있는 사람).
+  function buildWheelEntries(people) {
+    var entries = [], rounds = Math.max.apply(null, people.map(function (p) { return p.copies; }).concat([1]));
+    for (var r = 1; r <= rounds; r++) people.forEach(function (p) {
+      if (p.copies >= r) entries.push({ key: p.key, name: p.name, label: p.name + CIRCLED[r] });
+    });
+    return entries;
+  }
+  function wheelIndexAt(rotation, count) {
+    var a = ((-rotation % WHEEL_TAU) + WHEEL_TAU) % WHEEL_TAU;
+    return Math.min(count - 1, Math.floor(a / (WHEEL_TAU / count)));
+  }
+  function secureFraction() { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] / 4294967296; }
+  function wheelColor(i, n) {
+    var c = i % WHEEL_COLORS.length;
+    if (n > 1 && i === n - 1 && c === 0) c = 4; // 마지막 칸이 첫 칸과 같은 색이면 바꾼다
+    return WHEEL_COLORS[c];
+  }
+  function paintWheel(canvas, entries, rotation, highlight) {
+    var W = 600, H = 620, cx = 300, cy = 330, R = 280, dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+    var ctx = canvas.getContext("2d"), n = entries.length, seg = WHEEL_TAU / n;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var fs = n <= 10 ? 30 : n <= 20 ? 24 : n <= 40 ? 18 : n <= 80 ? 13 : 10, maxChars = n <= 20 ? 10 : n <= 40 ? 8 : 6;
+    ctx.font = "700 " + fs + "px Pretendard, 'Noto Sans KR', sans-serif";
+    entries.forEach(function (e, i) {
+      var start = -Math.PI / 2 + rotation + i * seg, dim = highlight != null && highlight !== i;
+      ctx.globalAlpha = dim ? 0.35 : 1;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, start, start + seg); ctx.closePath();
+      ctx.fillStyle = wheelColor(i, n); ctx.fill();
+      ctx.lineWidth = n > 80 ? 1 : 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(start + seg / 2);
+      ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+      var text = e.label.length > maxChars ? e.label.slice(0, maxChars - 1) + "…" : e.label;
+      ctx.fillText(text, R - 16, 0); ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+    if (highlight != null) {
+      var hs = -Math.PI / 2 + rotation + highlight * seg;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, hs, hs + seg); ctx.closePath();
+      ctx.lineWidth = 6; ctx.strokeStyle = "#101828"; ctx.lineJoin = "round"; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, 44, 0, WHEEL_TAU); ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(16,24,40,.3)"; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#3083FF"; ctx.font = "800 20px Pretendard, 'Noto Sans KR', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("추첨", cx, cy);
+    ctx.beginPath(); ctx.moveTo(cx - 22, 12); ctx.lineTo(cx + 22, 12); ctx.lineTo(cx, 62); ctx.closePath();
+    ctx.fillStyle = "#101828"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.lineJoin = "round"; ctx.stroke();
+  }
+  function renderDraw(content) {
+    var state = null;
+    function renderInput() {
+      content.textContent = "";
+      var names = el("textarea", { id: "draw-names", rows: "10", "aria-label": "추첨 명단", placeholder: "한 줄에 한 명씩 붙여넣으세요.\n스토리 보너스는 같은 이름을 한 줄 더 넣으세요.\n이름이 같은 다른 사람은 김하늘2처럼 구분해 주세요." });
+      names.value = drawSeedNames.join("\n");
+      var count = el("input", { type: "number", id: "draw-count", min: "1", max: "50", value: "5" });
+      var info = el("p", { class: "sub", role: "status" });
+      var out = el("div", {});
+      function refresh() {
+        var people = parseDrawEntries(names.value), total = buildWheelEntries(people).length;
+        info.textContent = "참가 " + people.length + "명 · 룰렛 칸 " + total + "개";
+      }
+      names.addEventListener("input", refresh);
+      var make = el("button", { type: "button", text: "룰렛 만들기" });
+      make.addEventListener("click", function () {
+        out.textContent = "";
+        var people = parseDrawEntries(names.value), entries = buildWheelEntries(people), target = Math.floor(Number(count.value));
+        if (people.length < 2) { out.appendChild(message("참가자가 2명 이상이어야 해요.")); return; }
+        if (entries.length > WHEEL_MAX_ENTRIES) { out.appendChild(message("룰렛 칸은 최대 " + WHEEL_MAX_ENTRIES + "개까지예요.")); return; }
+        if (!(target >= 1) || target > people.length) { out.appendChild(message("뽑을 인원은 1명 이상, 참가자 수 이하로 정해 주세요.")); return; }
+        state = { entries: entries, all: entries.slice(), people: people.length, target: target, winners: [], rotation: 0, candidate: null, spinning: false, started: new Date() };
+        renderWheel();
+      });
+      content.appendChild(el("section", { class: "card" }, [
+        panelHeading("추첨 명단", "한 줄에 한 명씩 넣어요. 같은 이름을 여러 줄 넣으면 그 줄 수만큼 룰렛 칸이 늘어나요(스토리 보너스, 칸 이름에 ②가 붙어요). 같은 이름은 같은 사람으로 보니, 이름이 같은 다른 사람은 이름 뒤에 2처럼 붙여 구분해 주세요. 한 줄에 \"이도윤 x2\"처럼 적어도 돼요."),
+        el("label", { for: "draw-names", text: "참가자" }), names,
+        el("div", { class: "event-form" }, [el("div", { class: "field" }, [el("label", { for: "draw-count", text: "뽑을 인원" }), count])]),
+        info, el("div", { class: "row event-actions" }, [make])
+      ]));
+      content.appendChild(out);
+      refresh();
+    }
+    function renderWheel() {
+      content.textContent = "";
+      var canvas = el("canvas", { class: "draw-canvas", "aria-label": "추첨 룰렛판. 위쪽 화살표가 가리키는 칸이 당첨이에요.", role: "img", "data-segments": String(state.entries.length) });
+      var status = el("p", { class: "draw-status", role: "status" });
+      var actions = el("div", { class: "draw-actions" });
+      var winnersList = el("ol", { class: "draw-winners" });
+      var side = el("section", { class: "card" });
+      var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      function paint() { paintWheel(canvas, state.entries, state.rotation, state.candidate); canvas.setAttribute("data-segments", String(state.entries.length)); }
+      function removePerson(key) { state.entries = state.entries.filter(function (e) { return e.key !== key; }); state.candidate = null; }
+      function finished() { return state.winners.length >= state.target || !state.entries.length; }
+      function drawSide() {
+        side.textContent = "";
+        side.appendChild(panelHeading("당첨자 " + state.winners.length + " / " + state.target + "명", "참가 " + state.people + "명 · 처음 룰렛 칸 " + state.all.length + "개"));
+        winnersList.textContent = "";
+        state.winners.forEach(function (w) { winnersList.appendChild(el("li", { text: w })); });
+        side.appendChild(state.winners.length ? winnersList : el("p", { class: "sub", text: "아직 확정된 당첨자가 없어요." }));
+        var copy = el("button", { type: "button", class: "ghost small", text: "결과 복사" });
+        copy.disabled = !state.winners.length;
+        var note = el("p", { class: "sub", role: "status" });
+        copy.addEventListener("click", async function () {
+          var d = state.started, p = function (x) { return String(x).padStart(2, "0"); };
+          var text = "[배콕 출시 이벤트 추첨] " + d.getFullYear() + "." + p(d.getMonth() + 1) + "." + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + "\n참가 " + state.people + "명 · 룰렛 칸 " + state.all.length + "개 · 브라우저 무작위 룰렛\n" + state.winners.map(function (w, i) { return (i + 1) + ". " + w; }).join("\n");
+          try { await navigator.clipboard.writeText(text); note.textContent = "결과를 복사했어요."; } catch (e) { note.textContent = "복사하지 못했어요. 목록을 직접 선택해 복사해 주세요."; }
+        });
+        var back = el("button", { type: "button", class: "ghost small", text: "명단으로 돌아가기", onclick: function () { if (!state.winners.length || window.confirm("당첨 기록이 사라져요. 명단으로 돌아갈까요?")) renderInput(); } });
+        side.appendChild(el("div", { class: "row event-actions" }, [copy, back]));
+        side.appendChild(note);
+      }
+      function drawActions() {
+        actions.textContent = "";
+        if (state.spinning) { var b = el("button", { type: "button", text: "돌아가는 중…" }); b.disabled = true; actions.appendChild(b); return; }
+        if (state.candidate != null) {
+          var who = state.entries[state.candidate];
+          var last = state.winners.length + 1 >= state.target;
+          actions.appendChild(el("button", { type: "button", text: last ? "확정하고 마치기" : "확정하고 다음 추첨", onclick: function () {
+            state.winners.push(who.name); removePerson(who.key);
+            status.textContent = finished() ? "추첨이 끝났어요. 당첨자 " + state.winners.length + "명" : "다음 추첨을 시작하세요.";
+            paint(); drawSide(); drawActions();
+          } }));
+          actions.appendChild(el("button", { type: "button", class: "ghost", text: "조건 안 맞음 · 제외하고 다시", onclick: function () {
+            removePerson(who.key); status.textContent = who.name + "님을 제외했어요. 다시 돌려 주세요.";
+            paint(); drawSide(); drawActions();
+          } }));
+          return;
+        }
+        if (finished()) { actions.appendChild(el("p", { class: "sub", text: state.entries.length ? "당첨자를 모두 뽑았어요." : "남은 참가자가 없어요." })); return; }
+        actions.appendChild(el("button", { type: "button", text: "돌리기", onclick: spin }));
+      }
+      function spin() {
+        if (state.spinning || !state.entries.length) return;
+        state.spinning = true; state.candidate = null; status.textContent = ""; drawActions(); paint();
+        var from = state.rotation % WHEEL_TAU, total = (6 + Math.floor(secureFraction() * 3)) * WHEEL_TAU + secureFraction() * WHEEL_TAU;
+        var duration = reduce ? 0 : 6500, t0 = null;
+        function step(ts) {
+          if (!canvas.isConnected) return;
+          if (t0 === null) t0 = ts;
+          var p = duration ? Math.min(1, (ts - t0) / duration) : 1, ease = 1 - Math.pow(1 - p, 4);
+          state.rotation = from + total * ease;
+          if (p < 1) { paint(); requestAnimationFrame(step); return; }
+          state.spinning = false;
+          state.candidate = wheelIndexAt(state.rotation, state.entries.length);
+          paint();
+          status.textContent = "당첨: " + state.entries[state.candidate].name + "님!";
+          drawActions();
+        }
+        requestAnimationFrame(step);
+      }
+      content.appendChild(el("div", { class: "draw-layout" }, [
+        el("section", { class: "card draw-wheel" }, [canvas, status, actions]), side
+      ]));
+      paint(); drawSide(); drawActions();
+    }
+    renderInput();
   }
 
   // ---- 탈퇴 현황: 현재 대기 목록 / 최종 삭제된 계정의 월별 집계 / 보관 중인 기타 의견.
