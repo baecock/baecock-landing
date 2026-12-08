@@ -1278,7 +1278,7 @@
       ["news_list", "배드민턴 뉴스 전체 목록 (5개마다 한 줄형)"], ["tournament_list", "대회 일정 목록 (5개마다 한 줄형)"], ["tournament_detail", "대회 일정 상세"],
       ["schedule_tab", "일정 탭 맨 아래"], ["match_tab", "경기 탭 맨 아래"], ["records_tab", "기록 탭 맨 아래"], ["mypage", "마이페이지 맨 아래"],
       ["notification_inbox", "알림함"], ["health_detail", "오늘의 활동"], ["post_detail", "게시글 상세 댓글 아래 (카드형)"], ["match_room_comments", "경기방(경기 상세) 댓글 아래 (카드형)"] ] },
-    { group: "미니게임", items: [["minigame", "목록·도구·결과 맨 아래 (한 줄형 네이티브)"]] },
+    { group: "미니게임", items: [["minigame", "미니게임 전체 (끄면 아래 셋이 모두 꺼져요)"], ["minigame_list", "미니게임 목록 맨 아래 (한 줄형)"], ["minigame_tool", "미니게임 도구 맨 아래 — 룰렛·사다리·동전·뽑기·팀 나누기 (한 줄형)"], ["minigame_result", "미니게임 결과 맨 아래 (한 줄형)"]] },
     { group: "레슨", items: [
       ["lesson_home", "레슨 홈"], ["lesson_history", "레슨 기록"], ["lesson_recommendation", "다음 레슨 추천"], ["lesson_room_list", "레슨방 목록"], ["lesson_room_detail", "레슨방 상세"],
       ["lesson_coach_note_home", "코치 노트 홈"], ["lesson_coach_note_lessons", "작성할 수업 전체보기"], ["lesson_received_notes", "받은 코치 노트 목록"],
