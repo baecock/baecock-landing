@@ -24,7 +24,7 @@ const dir=path.join(__dirname,'..'),sample=fs.readFileSync(path.join(__dirname,'
     })},
    })};
   });
-  for(const file of ['tournament-options.js','tournament-import.js','tournament-preview.js','tournament-history.js','tournament-pdf.js'])await page.addScriptTag({content:fs.readFileSync(path.join(dir,file),'utf8')});
+  for(const file of ['tournament-options.js','tournament-import.js','tournament-preview.js','tournament-history.js','tournament-pdf.js','tournament-description-editor.js'])await page.addScriptTag({content:fs.readFileSync(path.join(dir,file),'utf8')});
   const source=fs.readFileSync(path.join(dir,'ops.js'),'utf8').replace('  // ---- 시작: 이미 로그인된 탭이면','  window.adminTest={renderTournaments};\n  // ---- 시작: 이미 로그인된 탭이면');await page.addScriptTag({content:source});
   await page.evaluate(()=>{const root=document.getElementById('root');root.className='app';window.adminTest.renderTournaments(root);});
   await page.getByText('대회 저장 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).waitFor();assert(await page.getByRole('button',{name:'등록',exact:true}).isDisabled());

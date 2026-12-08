@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{makePdf}=require('./pdf-fixtures.cjs');
 let playwright;try{playwright=require('playwright')}catch(_){playwright=require('/Users/hooni/.npm/_npx/9833c18b2d85bc59/node_modules/playwright')}
-const site=path.resolve(__dirname,'../../..'),shots=process.env.ADMIN_TOOLS_SCREENSHOTS||'/private/tmp/baecock-admin-pdf-format-20261207/screenshots';
+const site=path.resolve(__dirname,'../../..'),shots=process.env.ADMIN_TOOLS_SCREENSHOTS||'/private/tmp/baecock-admin-pdf-tables-20261207/screenshots';
 const mock=`
 window.calls=[];window.confirm=()=>true;
 window.entries=[{id:'source',title:'이전 대회',start_date:'2026-11-01',end_date:'2026-11-02',venue:'체육관',region:'서울',level:'전국',summary:'원래 대회요강',days:[
@@ -67,6 +67,19 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:nu
   if(process.env.TOURNAMENT_SAMPLE_PDF){
    await upload.setInputFiles(process.env.TOURNAMENT_SAMPLE_PDF);
    await page.getByText('9쪽을 읽었어요.',{exact:false}).waitFor();
+   assert.equal(await page.locator('.tl-pdf-cell-table').count(),4,'sample has one age, two schedule and one awards table');
+   await page.getByText('PDF에서 읽은 표 4개 확인',{exact:true}).click();
+   const ageTable=page.locator('.tl-pdf-cell-table').nth(0),scheduleTable=page.locator('.tl-pdf-cell-table').nth(1),awardsTable=page.locator('.tl-pdf-cell-table').nth(3);
+   assert.equal(await ageTable.locator('tbody tr').count(),10);
+   assert.equal(await ageTable.locator('tbody tr').first().locator('td').first().getAttribute('rowspan'),'10','merged 개인전 cell spans all divisions');
+   assert((await ageTable.locator('tbody tr').first().textContent()).includes('1956년이전'));
+   assert((await ageTable.locator('tbody tr').last().textContent()).includes('연령대 구분 없음'));
+   assert.equal(await scheduleTable.locator('td[rowspan="9"]').count(),2,'target and application note span the same nine age rows');
+   const prizeRow=awardsTable.locator('tbody tr').filter({hasText:'준자강부'});
+   assert.equal(await prizeRow.locator('td').filter({hasText:'9팀 이하로'}).getAttribute('colspan'),'2');
+   assert((await prizeRow.textContent()).includes('100만원'));
+   await page.locator('.tl-pdf-table-wrap').nth(0).screenshot({path:path.join(shots,'age-table-desktop.png')});
+   await page.locator('.tl-pdf-table-wrap').nth(3).screenshot({path:path.join(shots,'awards-table-desktop.png')});
    const sample=await draft.inputValue();
    for(const value of ['📌 대회 개요','📅 경기 일정','📝 접수 안내','👤 참가 자격','🏆 시상','📞 대회 문의','12/26(토)','12/27(일)','60대·55대·50대·45대·40대·30대·20대 B, C, D3','준자강부 (남복, 여복)','60,000원','12월 14일','17:00','5팀 미만','출전비를 반환','100만원','10팀 이상','9팀 이하','50%','누적 2회 승급'])assert(sample.includes(value),value);
    assert(!sample.includes('번영을 기원'));assert(!sample.includes('◇ 목적'));
@@ -74,6 +87,8 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:nu
    await page.locator('.tl-pdf-area').screenshot({path:path.join(shots,'formatted-pdf-desktop.png')});
    await page.setViewportSize({width:390,height:900});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   assert(await page.locator('.tl-pdf-table-wrap').first().evaluate(e=>e.scrollWidth>e.clientWidth),'PDF table scrolls in its wrapper on mobile');
+   await page.locator('.tl-pdf-table-wrap').first().screenshot({path:path.join(shots,'age-table-mobile.png')});
    await page.locator('.tl-pdf-area').screenshot({path:path.join(shots,'formatted-pdf-mobile.png')});
    await page.setViewportSize({width:1280,height:1000});
   }

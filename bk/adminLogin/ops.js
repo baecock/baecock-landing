@@ -807,6 +807,7 @@
     var regEnd = el("input", { type: "date" });
     var fee = el("input", { type: "text", maxlength: "40", placeholder: "예: 팀당 60,000원 (선택, 40자 이내)" });
     var summary = el("textarea", { id: "tl-summary", maxlength: "50000", rows: "12", placeholder: "실제 대회요강을 요약해 입력해 주세요. (선택, 최대 50,000자)" });
+    var summaryEditor = window.TournamentDescriptionEditor.attach(summary);
     var summaryCount = el("p", { class: "sub", text: "0 / 50,000자" });
     summary.addEventListener("input", function () { summaryCount.textContent = Array.from(summary.value).length.toLocaleString() + " / 50,000자"; });
     // Recent saved day groups: select an explicit source and destination date.
@@ -870,16 +871,41 @@
       pdfDraft.value = pdfFormatUndo.before; pdfFormatUndo = null; pdfDraft.scrollTop = 0;
       pdfFormatStatus.textContent = "서식을 정리하기 전 내용으로 되돌렸어요."; syncPdf();
     } });
-    function formatPdfDraft() {
-      var before = pdfDraft.value, formatted = window.TournamentPdfFormat.format(before);
+    function formatPdfDraft(source) {
+      var before = pdfDraft.value, formatted = window.TournamentPdfFormat.format(typeof source === "string" ? source : before);
       if (formatted.text !== before) { pdfFormatUndo = { before: before, after: formatted.text }; pdfDraft.value = formatted.text; pdfDraft.scrollTop = 0; }
       pdfFormatStatus.textContent = formatted.sections + "개 목차로 제목·이모지·말머리를 정리했어요. 날짜·금액·자격 조건과 표 순서는 원문과 확인해 주세요." +
         (formatted.omittedIntro ? " 앞부분의 공문·목적·방침은 제외했어요. 원문 보기에서 전체 내용을 확인할 수 있어요." : "");
       syncPdf();
     }
+    var pdfTablesTitle = el("summary", { text: "PDF에서 읽은 표" });
+    var pdfTablesHolder = el("div");
+    var pdfTablesArea = el("details", { class: "tl-pdf-tables", hidden: true }, [pdfTablesTitle,
+      el("p", { class: "sub", text: "합쳐진 셀은 원래 적용 범위를 유지했어요. 설명에는 표 내용을 항목별로 정리해 넣어요. 좁은 화면에서는 표를 좌우로 스크롤할 수 있어요." }), pdfTablesHolder,
+    ]);
+    function showPdfTables(tables) {
+      pdfTablesHolder.textContent = ""; pdfTablesArea.hidden = !tables.length;
+      pdfTablesTitle.textContent = "PDF에서 읽은 표 " + tables.length + "개 확인";
+      tables.forEach(function (table, index) {
+        var title = table.kind === "eligibility" ? "급수·연령 구분" : table.kind === "schedule" ? "요일별 참가 항목" : table.kind === "awards" ? "시상 내역" : "표 " + (index + 1);
+        var body = el("tbody"), head = el("thead"), node = el("table", { class: "tl-pdf-cell-table" }, [el("caption", { text: table.page + "쪽 · " + title }), head, body]);
+        table.grid.forEach(function (row, rowIndex) {
+          var tr = el("tr");
+          row.forEach(function (cell, colIndex) {
+            if (cell.row !== rowIndex || cell.col !== colIndex) return;
+            tr.appendChild(el(rowIndex === 0 ? "th" : "td", { text: cell.text, rowspan: cell.rowSpan, colspan: cell.colSpan, scope: rowIndex === 0 ? "col" : null }));
+          });
+          (rowIndex === 0 ? head : body).appendChild(tr);
+        });
+        pdfTablesHolder.appendChild(el("div", { class: "tl-pdf-table-wrap", tabindex: "0", role: "region", "aria-label": table.page + "쪽 " + title }, [node]));
+        pdfTablesHolder.appendChild(el("button", { type: "button", class: "ghost small tl-pdf-edit-table", text: "이 표를 복사해서 편집", "aria-label": table.page + "쪽 " + title + " 복사해서 편집", onclick: function () {
+          summaryEditor.openTable({ title: title, headers: table.headers.slice(), rows: table.grid.slice(1).map(function (row) { return row.map(function (cell) { return cell.text; }); }) });
+        } }));
+      });
+    }
     var pdfReview = el("div", { hidden: true }, [
       el("div", { class: "row tl-pdf-format-tools" }, [pdfFormatButton, pdfFormatCancel]), pdfFormatStatus,
-      el("label", { text: "정리한 설명 (직접 수정 가능)" }), pdfDraft, pdfOriginalArea,
+      pdfTablesArea, el("label", { text: "정리한 설명 (직접 수정 가능)" }), pdfDraft, pdfOriginalArea,
     ]);
     var pdfFeedback = el("p", { class: "sub", role: "status" }), pdfCount = el("p", { class: "sub" });
     var pdfMode = el("select", { "aria-label": "PDF 설명 적용 방법" }, [el("option", { value: "append", text: "기존 설명 아래에 추가" }), el("option", { value: "replace", text: "기존 설명을 읽은 내용으로 교체" })]);
@@ -906,21 +932,21 @@
     }
     function resetPdf() {
       pdfVersion++; if (pdfJob) pdfJob.cancel(); pdfJob = null; pdfUndo = null; pdfFormatUndo = null;
-      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = "";
+      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = ""; showPdfTables([]); pdfTablesArea.open = false;
       pdfFile.value = ""; pdfDraft.value = ""; pdfReview.hidden = true; pdfFeedback.textContent = ""; pdfMode.value = "append"; pdfCancel.hidden = true; syncPdf();
     }
     pdfDraft.addEventListener("input", syncPdf); summary.addEventListener("input", syncPdf);
     pdfFile.addEventListener("change", async function () {
       var file = pdfFile.files[0]; if (!file) return;
       pdfVersion++; var version = pdfVersion; if (pdfJob) pdfJob.cancel(); pdfUndo = null; pdfFormatUndo = null;
-      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = "";
+      pdfOriginal.value = ""; pdfOriginalArea.open = false; pdfFormatStatus.textContent = ""; showPdfTables([]); pdfTablesArea.open = false;
       pdfDraft.value = ""; pdfReview.hidden = true; pdfFeedback.textContent = "PDF를 읽고 있어요…"; pdfCancel.hidden = false;
       pdfJob = window.TournamentPdf.read(file, function (page, total) { if (version === pdfVersion && content.isConnected) pdfFeedback.textContent = "PDF " + page + " / " + total + "쪽을 읽고 있어요…"; }); syncPdf();
       try {
         var result = await pdfJob.promise;
         if (version !== pdfVersion || !content.isConnected) return;
-        pdfOriginal.value = result.text; pdfDraft.value = result.text; formatPdfDraft(); pdfReview.hidden = false;
-        pdfFeedback.textContent = result.pages + "쪽을 읽었어요. 목차와 문단을 정리했어요. 확인한 뒤 설명에 넣어 주세요." + (result.emptyPages.length ? " 텍스트가 없는 쪽: " + result.emptyPages.join(", ") + ". 이미지 속 내용은 읽히지 않았어요." : "");
+        pdfOriginal.value = result.text; pdfDraft.value = result.text; showPdfTables(result.tables || []); formatPdfDraft(result.structuredText || result.text); pdfReview.hidden = false;
+        pdfFeedback.textContent = result.pages + "쪽을 읽었어요. " + ((result.tables || []).length ? "표 " + result.tables.length + "개를 행·열로 읽고 설명에도 정리했어요. " : "목차와 문단을 정리했어요. ") + "확인한 뒤 설명에 넣어 주세요." + ((result.tableWarnings || []).length ? " 표를 확인하지 못한 쪽은 원문을 유지했어요: " + result.tableWarnings.join(", ") + "." : "") + (result.emptyPages.length ? " 텍스트가 없는 쪽: " + result.emptyPages.join(", ") + ". 이미지 속 내용은 읽히지 않았어요." : "");
       } catch (error) { if (version === pdfVersion && content.isConnected) pdfFeedback.textContent = error.message; }
       finally { if (version === pdfVersion) { pdfJob = null; pdfCancel.hidden = true; syncPdf(); } }
     });
@@ -1062,7 +1088,7 @@
       daysFeedback, daysHolder,
       el("div", { class: "row" }, [field("접수 시작일", regStart), field("접수 마감일", regEnd)]),
       el("label", { text: "참가비" }), fee,
-      el("label", { for: "tl-summary", text: "설명 (대회요강 요약)" }), pdfArea, summary, summaryCount,
+      el("label", { for: "tl-summary", text: "설명 (대회요강 요약)" }), pdfArea, summaryEditor.element, summaryCount,
       el("label", { text: "포스터 이미지 (선택)" }),
       el("p", { class: "sub", text: "JPG·PNG·WebP, 최대 10MB. 목록 왼쪽과 상세에 표시하며, 없으면 텍스트만 보여요." }),
       posterInput, posterPreview, el("div", { class: "row" }, [removePoster]), posterFeedback,
@@ -1091,6 +1117,7 @@
       organizer.value = t && t.organizer ? t.organizer : "";
       regStart.value = t && t.reg_start ? t.reg_start : ""; regEnd.value = t && t.reg_end ? t.reg_end : "";
       fee.value = t && t.fee ? t.fee : ""; summary.value = t && t.summary ? t.summary : "";
+      summaryEditor.reset();
       summary.dispatchEvent(new Event("input"));
       posterVersion++; discardUpload(); clearPreview(); posterFile = null; posterInput.value = "";
       posterPath = t && t.poster_path ? t.poster_path : null; posterFeedback.textContent = "";

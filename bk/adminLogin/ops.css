@@ -381,3 +381,41 @@ button.tl-delete-row { min-height:32px; padding:6px 8px; color:var(--danger); fo
 .tl-pdf-original { margin:12px 0 18px; padding:12px; border:1px solid var(--line); border-radius:8px; }
 .tl-pdf-original>summary { cursor:pointer; color:var(--sub); font-size:12px; }
 .tl-pdf-original textarea { background:var(--bg); font-size:12px; }
+
+.tl-pdf-tables { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+.tl-pdf-tables>summary { cursor:pointer; font-weight:600; }
+.tl-pdf-table-wrap { margin:16px 0; max-height:430px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+.tl-pdf-cell-table { min-width:680px; width:100%; border-collapse:separate; border-spacing:0; font-size:12px; }
+.tl-pdf-cell-table caption { padding:12px; text-align:left; font-weight:600; background:var(--bg); }
+.tl-pdf-cell-table th,.tl-pdf-cell-table td { padding:10px 12px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:middle; }
+.tl-pdf-cell-table th { position:sticky; top:0; background:var(--bg); z-index:1; }
+.tl-pdf-cell-table th:last-child,.tl-pdf-cell-table td:last-child { border-right:0; }
+
+/* Description tools preserve the text format supported by the submitted app. */
+.tl-description-editor { min-width:0; margin-top:12px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.tl-editor-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:14px 16px 0; }
+.tl-editor-help { margin:8px 16px 14px; }
+.tl-editor-toolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:10px 12px; background:var(--bg); border-block:1px solid var(--line); }
+.tl-editor-toolbar .tl-editor-emoji { width:98px; padding:5px 8px; min-height:32px; font-size:12px; }
+.tl-description-input { display:block; border:0; border-radius:0; min-height:300px; padding:18px 16px; font-size:14px; line-height:1.65; }
+.tl-description-input:focus { outline:2px solid var(--brand); outline-offset:-2px; }
+.tl-editor-status { margin:0; padding:0 16px; }
+.tl-editor-status:empty { display:none; }
+.tl-editor-status:not(:empty) { padding-block:10px; }
+.tl-editor-preview { border-top:1px solid var(--line); padding:12px 16px; background:var(--bg); }
+.tl-editor-preview>summary { cursor:pointer; font-size:13px; font-weight:600; }
+.tl-editor-phone { width:100%; max-width:390px; padding:20px; margin:12px auto 2px; border:1px solid var(--line); border-radius:16px; background:var(--card); }
+.tl-editor-preview-text { margin-top:12px; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; max-height:500px; overflow:auto; }
+.tl-editor-table-area { padding:16px; background:var(--bg); border-top:1px solid var(--line); }
+.tl-description-editor [hidden] { display:none; }
+.tl-editor-table-area h3 { margin:0 0 8px; }.tl-editor-table-area h4 { font-size:13px; margin:18px 0 8px; }
+.tl-editor-table-wrap { max-width:100%; max-height:430px; overflow:auto; margin:12px 0; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+.tl-editor-table { width:max-content; min-width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; }
+.tl-editor-table th,.tl-editor-table td { min-width:190px; width:190px; padding:8px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); vertical-align:top; }
+.tl-editor-table th:last-child,.tl-editor-table td:last-child { min-width:80px; width:80px; border-right:0; }
+.tl-editor-table th { position:sticky; top:0; z-index:1; background:var(--bg); white-space:normal; }
+.tl-editor-table th button { margin-top:6px; min-height:28px; font-size:11px; padding:3px 8px; }
+.tl-editor-table input,.tl-editor-table textarea { display:block; width:100%; min-width:170px; padding:7px 9px; font-size:13px; }
+.tl-editor-table textarea { min-height:68px; }
+.tl-editor-table-text { max-height:280px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; background:var(--card); border:1px solid var(--line); border-radius:8px; font-size:14px; line-height:1.5; }
+.tl-pdf-edit-table { margin-bottom:12px; }

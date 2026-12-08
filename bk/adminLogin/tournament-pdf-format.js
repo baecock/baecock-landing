@@ -83,7 +83,11 @@
       if (/^※/.test(line)) tail = true;
       if (tail) { remainder.push(line); return; }
       var date = /^(\d{1,2})월\s*(\d{1,2})일\s*\(([일월화수목금토])(?:요일)?\)$/.exec(line);
-      if (date) { current = { label: date[1] + "/" + date[2] + "(" + date[3] + ")", rows: [] }; dates.push(current); target = []; return; }
+      if (date) {
+        var label = date[1] + "/" + date[2] + "(" + date[3] + ")";
+        if (!current || current.label !== label || current.rows.length) { current = { label: label, rows: [] }; dates.push(current); }
+        target = []; return;
+      }
       if (/^일자\s+대상\s+경기/.test(line) || /^\d{1,2}(?:월|일)$/.test(line) || /^[일월화수목금토]요일$/.test(line)) return;
       if (/^(?:전국|및|국제|지역|[가-힣]+[시도군구]|동호인|전국 및 [가-힣]+[시도군구] 동호인|[가-힣]+[시도군구] 동호인)$/.test(line)) {
         if (current && current.rows.length && (!target.length || /동호인$/.test(targetName()))) target = [];
