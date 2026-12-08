@@ -419,3 +419,6 @@ button.tl-delete-row { min-height:32px; padding:6px 8px; color:var(--danger); fo
 .tl-editor-table textarea { min-height:68px; }
 .tl-editor-table-text { max-height:280px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; background:var(--card); border:1px solid var(--line); border-radius:8px; font-size:14px; line-height:1.5; }
 .tl-pdf-edit-table { margin-bottom:12px; }
+button.tl-delete-listing { color:var(--danger); }
+.event-match { margin:0 0 8px; font-size:12px; line-height:1.55; } .event-match b { display:block; font-weight:600; } .event-match.ok b { color:#217957; }
+@media (prefers-color-scheme:dark) { .event-match.ok b { color:#7dd1ab; } }

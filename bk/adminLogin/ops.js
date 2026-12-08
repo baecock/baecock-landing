@@ -191,7 +191,7 @@
     dashboard: "배콕의 오늘을 한눈에 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
     deletions: "탈퇴 대기 회원과 월별 탈퇴 사유·의견을 확인하세요.",
     members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
-    events: "출시 이벤트 참여자가 경기 조건을 채웠는지 닉네임으로 확인하세요.",
+    events: "출시 이벤트 참여자가 경기 조건을 채웠는지 프로필 이름으로 확인하세요.",
     notices: "앱에 표시할 공지를 작성하고 게시 기간을 관리하세요.", tournaments: "대회 일정과 참가 정보를 등록하세요.",
     news: "배드민턴 뉴스와 노출 제외 규칙을 관리하세요.", notif_kinds: "상황별 알림 문구와 발송 여부를 설정하세요.",
     notif_send: "받는 사람과 내용을 확인한 뒤 운영 알림을 보내세요.", appstatus: "서비스 점검, 앱 버전, 홈 소식을 관리하세요.",
@@ -648,7 +648,7 @@
 
   // ---- 대회 일정(앱 홈의 "다가오는 대회", 2026-12-02, SPEC-044)
   // 서버 함수 admin_get_tournament_listings / admin_save_tournament_listing / admin_set_tournament_listing_published를 쓴다.
-  // 삭제는 없고 "앱에 표시"와 "숨김"만 있다. 게시된 대회는 끝난 다음 날 앱에서 저절로 사라진다. 날짜는 한국 날짜다.
+  // 관리자가 등록한 정보의 표시·숨김·영구 삭제. 종료일 다음 날(한국 시간)부터 앱 조회에서 제외된다.
   var TL_REGIONS = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"];
   var TL_EVENTS = window.TournamentOptions.events;
   // 표에서 여러 항목을 입력한다. 수정하지 않은 기존 명칭(구분문자 포함)은 그대로 보존한다. (2026-12-07)
@@ -694,6 +694,12 @@
   async function renderTournaments(content) {
     content.textContent = "";
     var editing = null;
+    var deleteReady = false, deleteBusy = false, deleteButtons = [], deleteNote = null, deleteRetry = null;
+    function syncDeleteState() {
+      deleteButtons.forEach(function (button) { button.disabled = !deleteReady || deleteBusy; });
+      if (deleteNote) deleteNote.textContent = deleteReady ? "삭제하면 대회 설명·포스터 연결·날짜별 참가 항목이 영구 삭제돼요. 앱 안의 경기·대회 기록에는 영향을 주지 않아요." : "삭제 기능은 서버 업데이트 후 사용할 수 있어요. 기존 등록·수정·숨김은 그대로 사용할 수 있어요.";
+      if (deleteRetry) deleteRetry.hidden = deleteReady;
+    }
     function field(labelText, input, minWidth) { return el("div", { style: "flex:1;min-width:" + (minWidth || 200) + "px" }, [el("label", { text: labelText }), input]); }
     function optionsOf(values, firstLabel) {
       var options = firstLabel ? [el("option", { value: "", text: firstLabel })] : [];
@@ -983,13 +989,13 @@
     var serverReady = false, serverFeedback = el("div"), serverRetry = el("button", { type: "button", class: "ghost small", text: "저장 기능 다시 확인", hidden: true, onclick: checkServer });
     var save = el("button", { type: "button", text: "등록", disabled: true, onclick: submit });
     async function checkServer() {
-      serverReady = false; save.disabled = true; serverRetry.hidden = true;
+      serverReady = false; deleteReady = false; syncDeleteState(); save.disabled = true; serverRetry.hidden = true;
       serverFeedback.textContent = "저장 기능을 확인하고 있어요…";
       try {
         var result = await sb.rpc("admin_get_tournament_listing_features");
         if (result.error) throw result.error;
         if (!result.data || result.data.version < 4 || !result.data.target) throw {code:"PGRST202"};
-        serverReady = true; serverFeedback.textContent = ""; save.disabled = false;
+        serverReady = true; deleteReady = result.data.delete_listing === true; syncDeleteState(); serverFeedback.textContent = ""; save.disabled = false;
       } catch(error) {serverFeedback.textContent = tournamentSaveMessage(error); serverRetry.hidden = false;}
     }
     var cancel = el("button", { type: "button", class: "ghost", text: "수정 취소", style: "display:none", onclick: function () { loadForm(null); } });
@@ -1197,14 +1203,22 @@
     list.textContent = "";
     if (result.error) { historySource.textContent = ""; historySource.appendChild(el("option", { value: "", text: "기록을 불러오지 못했어요. 대회 메뉴를 다시 열어 주세요." })); list.appendChild(message(friendly(result.error))); return; }
     var items = result.data || [];
-    historyRecords = window.TournamentHistory.records(items);
-    historySource.textContent = "";
-    historySource.appendChild(el("option", { value: "", text: historyRecords.length ? "가져올 대회와 날짜를 선택해 주세요" : "가져올 급수·나이대 기록이 없어요" }));
-    historyRecords.forEach(function (record, index) { historySource.appendChild(el("option", { value: String(index), text: record.date + " · " + record.title + " · " + record.groups.length + "행" })); });
-    historySource.disabled = !historyRecords.length;
-    showHistory();
+    function refreshHistoryRecords() {
+      var selected = historySource.value ? historyRecords[Number(historySource.value)] : null;
+      historyRecords = window.TournamentHistory.records(items); historySource.textContent = "";
+      historySource.appendChild(el("option", { value: "", text: historyRecords.length ? "가져올 대회와 날짜를 선택해 주세요" : "가져올 급수·나이대 기록이 없어요" }));
+      historyRecords.forEach(function (record, index) {
+        historySource.appendChild(el("option", { value: String(index), text: record.date + " · " + record.title + " · " + record.groups.length + "행" }));
+        if (selected && record.listingId === selected.listingId && record.date === selected.date) historySource.value = String(index);
+      });
+      historySource.disabled = !historyRecords.length; showHistory();
+    }
+    refreshHistoryRecords();
     var card = el("div", { class: "card" }, [el("h2", { text: "등록된 대회" })]);
-    if (!items.length) card.appendChild(el("p", { class: "sub", text: "등록된 대회가 없어요." }));
+    deleteNote = el("p", { class: "sub" }); deleteRetry = el("button", { type: "button", class: "ghost small", text: "삭제 기능 다시 확인", onclick: checkServer });
+    var deleteFeedback = el("div", { role: "status" }), empty = el("p", { class: "sub", text: "등록된 대회가 없어요.", hidden: !!items.length });
+    card.appendChild(el("p", { class: "sub", text: "마지막 대회일 다음 날 0시(한국 시간)부터 종료로 표시되고 앱 조회에서 제외돼요. 관리자에는 삭제하기 전까지 남아요." }));
+    card.appendChild(deleteNote); card.appendChild(deleteRetry); card.appendChild(deleteFeedback); card.appendChild(empty);
     items.forEach(function (t) {
       var st = tlStatus(t);
       var toggle = st[0] === "ended" ? null : el("button", { type: "button", class: t.is_published ? "danger" : "", text: t.is_published ? "숨기기" : "앱에 표시", onclick: async function () {
@@ -1215,12 +1229,41 @@
         renderTournaments(content);
       } });
       var meta = [t.venue + " (" + t.region + ")", window.TournamentOptions.scopeLabels(t).join(" · "), (t.days || []).length ? (t.days.length + "일 종목 입력됨") : null, t.reg_end ? "접수 마감 " + t.reg_end : null].filter(Boolean).join(" · ");
-      card.appendChild(el("div", { style: "border-top:1px solid var(--line);padding:12px 0" }, [
+      var remove = el("button", { type: "button", class: "ghost tl-delete-listing", text: "삭제", "aria-label": t.title + " 대회 삭제", onclick: async function () {
+        if (!deleteReady || deleteBusy || form.inert) return;
+        if (!window.confirm("이 대회 정보를 영구 삭제할까요?\n\n대회명: " + t.title + "\n일정: " + tlDays(t) + "\n\n설명과 날짜별 참가 항목이 함께 삭제되고 앱에서 더 이상 조회할 수 없어요. 삭제 후 되돌릴 수 없어요.")) return;
+        deleteBusy = true; syncDeleteState(); form.inert = true; card.inert = true; deleteFeedback.textContent = "";
+        try {
+          var deleted = await sb.rpc("admin_delete_tournament_listing", { p_id: t.id });
+          if (deleted.error) throw deleted.error;
+          items = items.filter(function (item) { return item.id !== t.id; }); entry.remove(); empty.hidden = !!items.length;
+          if (editing && editing.id === t.id) loadForm(null);
+          refreshHistoryRecords();
+          deleteFeedback.appendChild(message("'" + t.title + "' 대회 정보를 삭제했어요.", "info"));
+          var deletedPoster = deleted.data && deleted.data.poster_path;
+          if (deletedPoster) {
+            try {
+              var cleanup = await sb.storage.from("tournament-posters").remove([deletedPoster]);
+              if (cleanup.error) throw cleanup.error;
+            } catch (_) { deleteFeedback.appendChild(el("div", { class: "msg warn", role: "alert", text: "대회 정보는 삭제됐지만 포스터 파일 정리는 완료하지 못했어요." })); }
+          }
+        } catch (error) {
+          var code = String(error && error.code || ""), detail = String(error && error.message || "");
+          if (code === "PGRST202" || code === "42883" || /Could not find the function|schema cache/i.test(detail)) {
+            deleteReady = false; deleteFeedback.appendChild(message("삭제 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 다시 확인해 주세요."));
+          } else if (code === "P0002") deleteFeedback.appendChild(message("이미 삭제됐거나 찾을 수 없는 대회예요. 대회 메뉴를 다시 열어 최신 목록을 확인해 주세요."));
+          else deleteFeedback.appendChild(message(tournamentSaveMessage(error) + " 대회 정보와 작성 중인 내용은 유지돼요."));
+        } finally { deleteBusy = false; form.inert = false; card.inert = false; syncDeleteState(); }
+      } });
+      deleteButtons.push(remove);
+      var entry = el("div", { class: "tl-registered-entry", "data-listing-id": t.id, style: "border-top:1px solid var(--line);padding:12px 0" }, [
         el("div", { class: "row" }, [el("span", { class: "chip " + st[0], text: st[1] }), el("b", { text: t.title })]),
         el("p", { class: "sub", style: "margin:4px 0", text: tlDays(t) + " · " + meta }),
-        el("div", { class: "row" }, [el("button", { type: "button", class: "ghost", text: "수정", onclick: function () { loadForm(t); form.scrollIntoView({ behavior: "smooth", block: "start" }); } }), toggle]),
-      ]));
+        el("div", { class: "row" }, [el("button", { type: "button", class: "ghost", text: "수정", onclick: function () { loadForm(t); form.scrollIntoView({ behavior: "smooth", block: "start" }); } }), toggle, remove]),
+      ]);
+      card.appendChild(entry);
     });
+    syncDeleteState();
     list.appendChild(card);
   }
 
@@ -2120,8 +2163,10 @@
     load();
   }
 
-  // ---- 이벤트 확인: 닉네임 목록이 이벤트 기간 안의 경기 조건(가입 회원 4명 이상 + 결과 입력)을 채웠는지 본다.
+  // ---- 이벤트 확인: 이름 목록이 이벤트 기간 안의 경기 조건(가입 회원 4명 이상 + 결과 입력)을 채웠는지 본다.
+  // 이름은 앱에 보이는 이름(기본 프로필 이름, 없으면 가입 때 이름)이다. 닉네임은 쓰지 않는다(가입 때 받지 않음).
   // 서버 admin_check_event_participants가 게스트·앱 미가입 회원을 인원에서 빼고 취소된 경기를 제외한다. 읽기 전용.
+  // 같은 이름이 여러 명이면 일치한 회원을 모두 보여 주고 가입일로 구분한다.
   var EVENT_DEFAULT = { start: "2026-12-10", end: "2026-12-31" };
   var EVENT_MAX_NAMES = 200;
   function eventError(error) {
@@ -2130,10 +2175,10 @@
     if (/invalid period/i.test(String(error && error.message))) return "기간은 최대 120일까지 확인할 수 있어요.";
     return friendly(error);
   }
-  function parseNicknames(text) {
+  function parseNames(text) {
     var seen = {}, list = [];
     String(text || "").split(/[\n\r,\t]+/).forEach(function (raw) {
-      var name = raw.trim().replace(/^@/, "").trim();
+      var name = raw.trim();
       var key = name.toLowerCase();
       if (name && !seen[key]) { seen[key] = true; list.push(name); }
     });
@@ -2141,9 +2186,19 @@
   }
   function kstDayStart(dateText) { return new Date(dateText + "T00:00:00+09:00").toISOString(); }
   function kstNextDayStart(dateText) { return new Date(new Date(dateText + "T00:00:00+09:00").getTime() + 86400000).toISOString(); }
+  // 충족 / 미충족 / 동명이인 확인 / 없는 이름 중 하나로 나눈다. 동명이인은 일부만 충족일 때만 "확인 필요"다.
+  function eventKind(item) {
+    var matches = item.matches || [];
+    if (!item.found) return "missing";
+    if (!matches.length) return item.qualified ? "ok" : "no";
+    var q = matches.filter(function (m) { return m.qualified; }).length;
+    if (q === 0) return "no";
+    return q === matches.length ? "ok" : "ambiguous";
+  }
   function eventReason(item) {
-    var sessions = item.sessions || [];
-    if (!item.found) return "가입한 회원 중에 이 닉네임이 없어요. 오타인지 확인해 주세요.";
+    var matches = item.matches || [];
+    var sessions = matches.length ? matches.reduce(function (all, m) { return all.concat(m.sessions || []); }, []) : (item.sessions || []);
+    if (!item.found) return "가입한 회원 중에 이 이름이 없어요. 참가자의 마이페이지 기본 프로필 이름과 같은지 확인해 주세요.";
     if (!sessions.length) return "이벤트 기간 안에 만든 경기가 없어요.";
     var enoughPlayers = sessions.filter(function (x) { return x.member_players >= 4; });
     if (!enoughPlayers.length) {
@@ -2159,35 +2214,53 @@
       document.createTextNode((x.qualified ? "✔ " : "") + label + " — 가입 회원 " + x.member_players + "명 · 결과 입력 " + x.my_finished_games + "게임")
     ]);
   }
+  function eventMatchBlock(m, index) {
+    var head = "동명 " + (index + 1) + " · " + formatDate(m.joined_at).slice(0, 10) + " 가입 — " + (m.qualified ? "충족" : "미충족");
+    var block = el("div", { class: "event-match" + (m.qualified ? " ok" : "") }, [el("b", { text: head })]);
+    (m.sessions || []).slice(0, 2).forEach(function (x) { block.appendChild(eventSessionLine(x)); });
+    return block;
+  }
   function renderEventResult(out, data, copyNote) {
     out.textContent = "";
     var items = (data && data.items) || [];
-    var ok = items.filter(function (i) { return i.qualified; });
-    var missing = items.filter(function (i) { return !i.found; });
-    var no = items.filter(function (i) { return i.found && !i.qualified; });
-    var copy = el("button", { type: "button", class: "ghost small", text: "충족자 닉네임 복사", onclick: async function () {
+    var kinds = items.map(eventKind);
+    var count = function (k) { return kinds.filter(function (x) { return x === k; }).length; };
+    var ok = items.filter(function (i, n) { return kinds[n] === "ok"; });
+    var copy = el("button", { type: "button", class: "ghost small", text: "충족자 이름 복사", onclick: async function () {
       var text = ok.map(function (i) { return i.nickname; }).join("\n");
-      try { await navigator.clipboard.writeText(text); copyNote.textContent = "충족자 " + ok.length + "명의 닉네임을 복사했어요."; }
+      try { await navigator.clipboard.writeText(text); copyNote.textContent = "충족자 " + ok.length + "명의 이름을 복사했어요."; }
       catch (e) { copyNote.textContent = "복사하지 못했어요. 아래 표에서 직접 선택해 복사해 주세요."; }
     } });
     copy.disabled = !ok.length;
     out.appendChild(el("div", { class: "event-summary", role: "status" }, [
       el("span", { class: "chip", text: "확인 " + items.length + "명" }),
-      el("span", { class: "chip live", text: "충족 " + ok.length + "명" }),
-      el("span", { class: "chip warn", text: "미충족 " + no.length + "명" }),
-      el("span", { class: "chip hidden", text: "없는 닉네임 " + missing.length + "명" }),
+      el("span", { class: "chip live", text: "충족 " + count("ok") + "명" }),
+      el("span", { class: "chip warn", text: "미충족 " + count("no") + "명" }),
+      count("ambiguous") ? el("span", { class: "chip soon", text: "동명이인 확인 필요 " + count("ambiguous") + "명" }) : null,
+      el("span", { class: "chip hidden", text: "없는 이름 " + count("missing") + "명" }),
       copy
     ]));
-    if (!items.length) { out.appendChild(el("p", { class: "sub", text: "확인할 닉네임이 없어요." })); return; }
-    var rows = items.map(function (i) {
-      var chip = !i.found ? el("span", { class: "chip hidden", text: "없는 닉네임" }) : i.qualified ? el("span", { class: "chip live", text: "충족" }) : el("span", { class: "chip warn", text: "미충족" });
+    if (!items.length) { out.appendChild(el("p", { class: "sub", text: "확인할 이름이 없어요." })); return; }
+    var rows = items.map(function (i, n) {
+      var kind = kinds[n];
+      var chip = kind === "missing" ? el("span", { class: "chip hidden", text: "없는 이름" })
+        : kind === "ok" ? el("span", { class: "chip live", text: (i.match_count > 1 ? "충족 (동명 " + i.match_count + "명 모두)" : "충족") })
+        : kind === "ambiguous" ? el("span", { class: "chip soon", text: "동명이인 " + i.match_count + "명 · 확인 필요" })
+        : el("span", { class: "chip warn", text: "미충족" });
       var status = el("div", {}, [chip]);
-      if (!i.qualified) status.appendChild(el("div", { class: "event-reason", text: eventReason(i) }));
-      var detail = el("div", {}, (i.sessions || []).slice(0, 3).map(eventSessionLine));
-      if ((i.session_count || 0) > 3) detail.appendChild(el("div", { class: "event-session", text: "그 외 " + (i.session_count - 3) + "건" }));
-      return [i.nickname, status, i.found ? (i.qualified_count + "건 / 전체 " + i.session_count + "건") : "-", detail];
+      if (kind === "no" || kind === "missing") status.appendChild(el("div", { class: "event-reason", text: eventReason(i) }));
+      if (kind === "ambiguous") status.appendChild(el("div", { class: "event-reason", text: "같은 이름의 회원이 여러 명이에요. 받은 캡처의 가입일·경기와 맞는 사람을 확인해 주세요." }));
+      var matches = i.matches || [];
+      var detail = el("div", {});
+      if (matches.length > 1) matches.slice(0, 5).forEach(function (m, idx) { detail.appendChild(eventMatchBlock(m, idx)); });
+      else {
+        (i.sessions || []).slice(0, 3).forEach(function (x) { detail.appendChild(eventSessionLine(x)); });
+        if ((i.session_count || 0) > 3) detail.appendChild(el("div", { class: "event-session", text: "그 외 " + (i.session_count - 3) + "건" }));
+      }
+      var counted = !i.found || matches.length > 1 ? "-" : (i.qualified_count + "건 / 전체 " + i.session_count + "건");
+      return [i.nickname, status, counted, detail];
     });
-    var headers = ["닉네임", "결과", "인정 경기", "경기 내역"];
+    var headers = ["입력한 이름", "결과", "인정 경기", "경기 내역"];
     out.appendChild(el("div", { class: "table-wrap deletion-table-wrap", tabindex: "0", role: "region", "aria-label": "이벤트 조건 확인 결과" }, [
       el("table", { class: "deletion-table event-table" }, [
         el("thead", {}, [el("tr", {}, headers.map(function (t) { return el("th", { scope: "col", text: t }); }))]),
@@ -2199,14 +2272,14 @@
     content.textContent = "";
     var start = el("input", { type: "date", id: "event-start", value: EVENT_DEFAULT.start });
     var end = el("input", { type: "date", id: "event-end", value: EVENT_DEFAULT.end });
-    var names = el("textarea", { id: "event-names", rows: "8", "aria-label": "확인할 닉네임 목록", placeholder: "DM·댓글로 받은 앱 닉네임을 한 줄에 하나씩 붙여넣으세요. 쉼표로 나눠도 돼요." });
+    var names = el("textarea", { id: "event-names", rows: "8", "aria-label": "확인할 이름 목록", placeholder: "DM·댓글로 받은 프로필 이름을 한 줄에 하나씩 붙여넣으세요. 쉼표로 나눠도 돼요." });
     var note = el("p", { class: "sub", role: "status" });
     var out = el("div", { class: "event-result" });
     var run = el("button", { type: "button", text: "조건 확인" });
     run.addEventListener("click", async function () {
       note.textContent = ""; out.textContent = "";
-      var list = parseNicknames(names.value);
-      if (!list.length) { out.appendChild(message("확인할 닉네임을 붙여넣어 주세요.")); return; }
+      var list = parseNames(names.value);
+      if (!list.length) { out.appendChild(message("확인할 이름을 붙여넣어 주세요.")); return; }
       if (list.length > EVENT_MAX_NAMES) { out.appendChild(message("한 번에 " + EVENT_MAX_NAMES + "명까지 확인할 수 있어요. 나눠서 확인해 주세요.")); return; }
       if (!start.value || !end.value || end.value < start.value) { out.appendChild(message("이벤트 기간의 시작일과 마감일을 확인해 주세요.")); return; }
       run.disabled = true; run.textContent = "확인 중…";
@@ -2216,12 +2289,12 @@
       renderEventResult(out, r.data, note);
     });
     content.appendChild(el("section", { class: "card" }, [
-      panelHeading("참여 조건 확인", "이벤트 기간(한국 시간) 안에 만든 경기에서 앱에 가입한 선수가 4명 이상이고, 본인이 뛴 게임 중 결과가 입력된 게임이 1개 이상이면 충족이에요. 게스트·앱 미가입 회원은 인원에 세지 않고, 취소된 경기는 제외해요."),
+      panelHeading("참여 조건 확인", "앱에 보이는 이름(마이페이지의 기본 프로필 이름)으로 찾아요. 이벤트 기간(한국 시간) 안에 만든 경기에서 앱에 가입한 선수가 4명 이상이고, 본인이 뛴 게임 중 결과가 입력된 게임이 1개 이상이면 충족이에요. 게스트·앱 미가입 회원은 인원에 세지 않고, 취소된 경기는 제외해요."),
       el("div", { class: "event-form" }, [
         el("div", { class: "field" }, [el("label", { for: "event-start", text: "시작일" }), start]),
         el("div", { class: "field" }, [el("label", { for: "event-end", text: "마감일" }), end])
       ]),
-      el("label", { for: "event-names", text: "닉네임 목록" }), names,
+      el("label", { for: "event-names", text: "이름 목록" }), names,
       el("div", { class: "row event-actions" }, [run]), note
     ]));
     content.appendChild(out);
