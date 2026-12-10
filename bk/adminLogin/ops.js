@@ -174,12 +174,12 @@
 
   // ---- 관리 화면 틀: 왼쪽 메뉴 + 위 제목줄 + 본문(2026-12-03). 메뉴를 더하려면 NAV에 한 줄만 더한다.
   var NAV = [
-    { group: "현황", items: [["dashboard", "현황판"]] },
+    { group: "현황", items: [["dashboard", "현황판"], ["usage", "이용 현황"]] },
     { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"], ["events", "이벤트 확인"], ["draw", "이벤트 추첨"]] },
     { group: "콘텐츠", items: [["notices", "공지"], ["tournaments", "대회 일정"], ["news", "뉴스"]] },
     { group: "알림", items: [["notif_kinds", "알림 문구"], ["notif_send", "수동 발송"]] },
     { group: "앱 설정", items: [["appstatus", "점검·버전·소식"], ["ads", "광고"], ["reviewer", "심사관 로그인"]] },
-    { group: "시스템", items: [["server", "서버"]] },
+    { group: "시스템", items: [["server", "서버"], ["errors", "오류 기록"]] },
   ];
   function navLabel(tab) {
     var label = "";
@@ -188,7 +188,7 @@
   }
 
   var PAGE_HINTS = {
-    dashboard: "배콕의 오늘을 한눈에 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
+    dashboard: "배콕의 오늘을 한눈에 확인하세요.", usage: "기능별로 회원이 얼마나 쓰고 있는지 기간별로 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
     deletions: "탈퇴 대기 회원과 월별 탈퇴 사유·의견을 확인하세요.",
     members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
     events: "출시 이벤트 참여자가 경기 조건을 채웠는지 프로필 이름으로 확인하세요.",
@@ -197,10 +197,11 @@
     news: "배드민턴 뉴스와 노출 제외 규칙을 관리하세요.", notif_kinds: "상황별 알림 문구와 발송 여부를 설정하세요.",
     notif_send: "받는 사람과 내용을 확인한 뒤 운영 알림을 보내세요.", appstatus: "서비스 점검, 앱 버전, 홈 소식을 관리하세요.",
     ads: "광고가 표시되는 위치와 간격을 설정하세요.", reviewer: "앱 심사를 위한 로그인 허용 여부를 관리하세요.",
-    server: "서버 사용량과 자동 작업의 실행 상태를 확인하세요."
+    server: "서버 사용량과 자동 작업의 실행 상태를 확인하세요.", errors: "서버 함수가 실패한 기록과 이유를 확인하세요."
   };
   var ICON_PATHS = {
     dashboard: ["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
+    usage: ["M3 21h18 M7 17v-6 M12 17V5 M17 17v-9"],
     reports: ["M12 3 2 21h20L12 3Z", "M12 9v5 M12 17h.01"],
     members: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-3.87", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 3.13a4 4 0 0 1 0 7.75"],
     deletions: ["M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 9h6"],
@@ -216,6 +217,7 @@
     ads: ["M3 5h18v14H3z M3 10h18 M8 10v9"],
     reviewer: ["M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z m-4 9 3 3 5-6"],
     server: ["M3 3h18v7H3z M3 14h18v7H3z M7 6.5h.01 M7 17.5h.01 M11 6.5h6 M11 17.5h6"],
+    errors: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z", "M12 8v4 M12 16h.01"],
     arrow: ["M5 12h14 m-5-5 5 5-5 5"], refresh: ["M20 7v5h-5 M4 17v-5h5 M6 6a8 8 0 0 1 14 6 M4 12a8 8 0 0 0 14 6"],
     check: ["m5 12 4 4L19 6"], menu: ["M4 6h16 M4 12h16 M4 18h16"], logout: ["M9 3H3v18h6 M9 12h12 m-4-4 4 4-4 4"]
   };
@@ -259,6 +261,7 @@
     root.className = "app";
     updateBadges();
     if (tab === "dashboard") renderDashboard(content);
+    else if (tab === "usage") renderUsage(content);
     else if (tab === "reports") renderReports(content, "pending");
     else if (tab === "deletions") renderDeletions(content);
     else if (tab === "clubs") renderClubs(content);
@@ -273,6 +276,7 @@
     else if (tab === "notif_kinds") renderNotificationKinds(content);
     else if (tab === "notif_send") renderNotificationSend(content);
     else if (tab === "server") renderServer(content);
+    else if (tab === "errors") renderErrors(content);
     else renderMembers(content);
   }
 
@@ -283,15 +287,19 @@
     node.className = "badge" + (text ? " show" : "") + (level ? " " + level : "");
   }
 
-  // 메뉴 옆 숫자: 대기 신고 건수, 서버 한도 80% 이상 경고.
+  // 메뉴 옆 숫자: 대기 신고·서버 한도 경고·24시간 안 마지막 발생한 오류 묶음의 누적 횟수. (Updated: 2026-12-10)
   async function updateBadges() {
     try {
-      var results = await Promise.all([sb.rpc("admin_get_summary"), sb.rpc("admin_get_server_status")]);
-      var summary = results[0], status = results[1];
+      var results = await Promise.all([sb.rpc("admin_get_summary"), sb.rpc("admin_get_server_status"), sb.rpc("admin_get_server_errors", { p_hours: 24, p_limit: 1 })]);
+      var summary = results[0], status = results[1], errors = results[2];
       setBadge("reports", !summary.error && summary.data && summary.data.pending_reports > 0 ? String(summary.data.pending_reports) : "", "bad");
       setBadge("server", !status.error && status.data && worstUsage(status.data) >= 80 ? "!" : "", "warn");
+      var errorCount = !errors.error && errors.data && Array.isArray(errors.data.sources) ? errors.data.sources.reduce(function (sum, s) { return sum + Number(s.events || 0); }, 0) : 0;
+      setBadge("errors", errorCount > 0 ? (errorCount > 99 ? "99+" : String(errorCount)) : "", "warn");
+      var errorBadge = document.getElementById("badge-errors");
+      if (errorBadge) errorBadge.title = "최근 24시간 안 마지막 발생한 오류 묶음의 누적 횟수예요. 그 전에 발생한 횟수도 포함될 수 있어요.";
     } catch (_) { /* Page content presents errors; stale badges must not imply current status. */
-      setBadge("reports", ""); setBadge("server", "");
+      setBadge("reports", ""); setBadge("server", ""); setBadge("errors", "");
     }
   }
 
@@ -1823,7 +1831,7 @@
     "push-dispatch": "푸시 발송 요청", "notify-scheduled": "예약 알림", "notification-cleanup": "알림 정리",
     "post-image-cleanup": "미사용 사진 정리", "purge-account-deletions": "탈퇴 계정 정리",
     "purge-account-deletion-notes": "탈퇴 메모 정리", "cleanup-incomplete-signups": "가입 미완료 정리",
-    "cron-log-cleanup": "작업 기록 정리",
+    "cron-log-cleanup": "작업 기록 정리", "server-error-log-cleanup": "오류 기록 정리",
   };
   function formatBytes(n) {
     n = Number(n) || 0;
@@ -1966,6 +1974,155 @@
       el("div", { class: "row" }, [clean]),
       feedback,
     ]));
+  }
+
+  // ---- 오류 기록: 서버 함수(Edge Function)가 실패할 때 남긴 기록(2026-12-10, SPEC-045).
+  // 서버 admin_get_server_errors를 쓴다. 같은 오류가 10분 안에 반복되면 서버가 한 줄로 묶어 횟수만 올린다.
+  // 함수가 남긴 내용은 기록 전에 토큰·연락처를 가렸고, 여기서도 textContent로만 보인다.
+  var ERROR_SOURCES = [
+    ["send-push", "푸시 발송", "알림을 휴대폰으로 보내요"],
+    ["badminton-news", "배드민턴 뉴스", "홈 뉴스를 네이버에서 가져와요"],
+    ["holidays", "공휴일", "달력 공휴일을 공공데이터포털에서 가져와요"],
+    ["cleanup-post-images", "사진 정리", "안 쓰는 사진 파일을 지워요"],
+    ["account-unlink", "탈퇴 연결 끊기", "탈퇴 때 카카오·애플 연결을 끊어요"],
+    ["apple-token", "애플 로그인 열쇠", "애플 로그인 뒤 탈퇴용 열쇠를 맡겨요"],
+    ["reviewer-login", "심사관 로그인", "스토어 심사용 데모 로그인"]
+  ];
+  var ERROR_STAGES = {
+    config: "설정 누락", claim: "보낼 알림 가져오기", fcm: "FCM 응답 오류", send: "보내는 중 오류", finish: "발송 결과 저장",
+    refresh: "새로 가져오기", read: "목록 읽기", cache_save: "저장", apple_revoke: "애플 연결 끊기", kakao_unlink: "카카오 연결 끊기",
+    exchange: "열쇠 받기·저장", cleanup: "파일 정리", switch: "스위치 읽기", gate: "시도 횟수 확인", login: "로그인 처리"
+  };
+  var errorsRequest = 0;
+  function errorSourceLabel(key) { var found = ERROR_SOURCES.find(function (s) { return s[0] === key; }); return found ? found[1] : key; }
+  function errorsError(error) {
+    if (/PGRST202|42883/.test(String(error && error.code)) || /Could not find the function|does not exist/i.test(String(error && error.message)))
+      return "오류 기록 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 새로고침해 주세요.";
+    return friendly(error);
+  }
+  // 상태·발생 단계에 맞춰 확인할 곳을 안내한다. 원인·복구 여부를 자동 판정하지 않는다. (Created: 2026-12-10)
+  function errorAdvice(item) {
+    if (item.stage === "config") return "이 함수에 필요한 서버 환경 설정이 등록되어 있는지, 올바른 환경에 배포했는지 확인하세요.";
+    if (Number(item.status_code) === 429) return "연결된 서비스의 요청 한도와 호출 간격을 확인하세요. 마지막 발생 시각이 계속 갱신되는지도 확인하세요.";
+    if ([401, 403].indexOf(Number(item.status_code)) >= 0) return "이 단계에서 사용하는 인증 정보의 만료·권한과 연결 대상 환경을 확인하세요. 비밀값 자체는 진단 정보에 붙여 넣지 마세요.";
+    if (["claim", "finish", "read", "cache_save", "switch", "gate"].indexOf(item.stage) >= 0) return "이 단계가 사용하는 DB 함수·권한·연결 상태를 확인하세요. 서버 메뉴의 예약 작업 실패와 대기 작업도 함께 확인하면 도움이 돼요.";
+    if (Number(item.status_code) >= 500) return "연결된 서버나 외부 API의 상태를 확인하세요. 이 기록만으로 복구를 판단할 수 없으니 실제 기능 동작과 마지막 발생 시각을 함께 확인하세요.";
+    return "함수·단계·상태 코드와 발생 시각을 기준으로 서버 로그를 확인하세요. 코드가 미기록이면 내용과 해당 함수의 로그를 함께 확인하세요.";
+  }
+  // 서버가 이미 가려 저장한 정보만 복사한다. 시각은 한국 표시와 원래 ISO 값을 함께 남긴다. (Created: 2026-12-10)
+  function errorDiagnostic(item) {
+    return ["배콕 서버 오류 기록 #" + item.id,
+      "함수: " + errorSourceLabel(item.source) + " (" + item.source + ")",
+      "단계: " + (ERROR_STAGES[item.stage] || item.stage) + " (" + item.stage + ")",
+      "상태 코드: " + (item.status_code == null ? "미기록" : item.status_code),
+      "최초 발생(KST): " + kstLabel(item.first_at) + " / " + item.first_at,
+      "마지막 발생(KST): " + kstLabel(item.last_at) + " / " + item.last_at,
+      "묶음 누적 횟수: " + item.repeat_count + "회",
+      "내용: " + (item.message || "(내용 없음)"),
+      "확인할 항목: " + errorAdvice(item),
+      "참고: 정상 동작·복구 여부와 실제 실패 요청 수는 이 기록만으로 판단할 수 없어요."
+    ].join("\n");
+  }
+  // 모바일에서도 진단 정보를 읽고 복사한다. 클립보드 권한이 없으면 텍스트를 선택한다. (Created: 2026-12-10)
+  function errorDetails(item) {
+    var details = el("details", { class: "error-details" }, [el("summary", { text: "진단 정보 · 확인할 항목" })]);
+    var text = errorDiagnostic(item);
+    var field = el("textarea", { readonly: true, rows: "8", "aria-label": "오류 " + item.id + " 진단 정보" });
+    field.value = text;
+    var feedback = el("p", { class: "sub", role: "status" });
+    var copy = el("button", { type: "button", class: "ghost small", text: "진단 정보 복사", onclick: async function () {
+      copy.disabled = true;
+      try { await navigator.clipboard.writeText(text); feedback.textContent = "진단 정보를 복사했어요."; }
+      catch (_) { feedback.textContent = "자동 복사가 허용되지 않았어요. 선택된 내용을 직접 복사해 주세요."; field.focus(); field.select(); }
+      finally { copy.disabled = false; }
+    } });
+    [el("p", { class: "error-advice", text: errorAdvice(item) }), field, copy, feedback].forEach(function (node) { details.appendChild(node); });
+    return details;
+  }
+  // 기록 없음/정상 구분, 진단 상세·복사, 페이지 응답 경합·정리된 마지막 페이지를 처리한다. (Updated: 2026-12-10)
+  function renderErrors(content, hours, source) {
+    hours = hours || 168;
+    source = source || null;
+    var offset = 0, size = 50;
+    content.textContent = "";
+    var period = el("select", { "aria-label": "오류 기록 기간" }, [[24, "최근 24시간"], [168, "최근 7일"], [720, "최근 30일"]].map(function (o) { return el("option", { value: o[0], selected: o[0] === hours, text: o[1] }); }));
+    period.addEventListener("change", function () { renderErrors(content, Number(period.value), source); });
+    content.appendChild(el("div", { class: "list-toolbar" }, [
+      el("span", { class: "sub", text: "조회 기간" }), period,
+      el("button", { type: "button", class: "ghost small", text: "새로고침", onclick: function () { renderErrors(content, hours, source); updateBadges(); } })
+    ]));
+    var queryNote = el("p", { class: "sub error-query-note" });
+    content.appendChild(queryNote);
+    var summary = el("div", { class: "error-sources" }, [el("p", { class: "sub", role: "status", text: "오류 기록을 불러오는 중…" })]);
+    var listPanel = el("section", { class: "card dashboard-panel" });
+    var list = el("div"), pageText = el("span", { class: "sub" });
+    var prev = el("button", { type: "button", class: "ghost small", text: "이전", "aria-label": "오류 기록 이전 페이지", onclick: function () { offset = Math.max(0, offset - size); load(); } });
+    var next = el("button", { type: "button", class: "ghost small", text: "다음", "aria-label": "오류 기록 다음 페이지", onclick: function () { offset += size; load(); } });
+    listPanel.appendChild(panelHeading(source ? errorSourceLabel(source) + " 기록" : "전체 기록", "마지막 발생 시각 순으로 오류 묶음을 보여줘요. 내용을 펼치면 확인할 항목과 복사할 진단 정보가 나와요.",
+      source ? el("button", { type: "button", class: "text-button", text: "전체 보기", onclick: function () { renderErrors(content, hours, null); } }) : null));
+    listPanel.appendChild(list);
+    listPanel.appendChild(el("div", { class: "pagination deletion-pagination" }, [pageText, el("div", { class: "row" }, [prev, next])]));
+    content.appendChild(summary);
+    content.appendChild(listPanel);
+    content.appendChild(el("p", { class: "sub usage-note", text: "같은 오류가 10분 안에 반복되면 최대 하루 동안 한 묶음으로 세요. 누적 횟수에는 조회 시작 전 발생도 포함될 수 있고, 푸시는 한 실행에서 같은 단계·코드의 오류를 한 번만 남겨 실제 실패 알림 수와 달라요. 마지막 발생 후 30일이 지난 기록은 자동 정리해요. 기록 없음은 정상·복구 확인을 뜻하지 않아요. 실행 자체가 실패하거나 기록을 저장하지 못하면 남지 않으니 서버 메뉴의 푸시 대기·예약 작업도 함께 확인하세요." }));
+    load();
+    async function load() {
+      var current = ++errorsRequest;
+      prev.disabled = true; next.disabled = true; pageText.textContent = "";
+      list.textContent = ""; list.appendChild(el("p", { class: "sub", role: "status", text: "불러오는 중…" }));
+      try {
+        var result = await sb.rpc("admin_get_server_errors", { p_hours: hours, p_source: source, p_limit: size, p_offset: offset });
+        if (!list.isConnected || current !== errorsRequest) return;
+        if (result.error) throw result.error;
+        var data = result.data;
+        if (!data || !Array.isArray(data.items) || !Array.isArray(data.sources)) throw new Error("Invalid errors");
+        var total = Number(data.total);
+        if (!total) offset = 0;
+        if (offset > 0 && !data.items.length && total > 0) { offset = Math.max(0, Math.ceil(total / size) - 1) * size; return load(); }
+        queryNote.textContent = "조회 시작 " + kstLabel(data.since) + " (한국 시간) 이후에 마지막 발생한 기록이에요. 횟수는 각 묶음의 누적값이에요.";
+        drawSources(data.sources);
+        list.textContent = "";
+        if (!data.items.length) list.appendChild(el("div", { class: "empty-state" }, [el("span", { class: "empty-icon" }, [icon("server")]), el("b", { text: "선택한 기간에 남은 오류가 없어요" }), el("p", { class: "sub", text: "정상 동작을 확인한 결과는 아니에요. 함수가 실행되지 않았거나 기록을 저장하지 못한 경우도 있어요." })]));
+        else list.appendChild(el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "오류 기록 표" }, [
+          el("table", { class: "error-table" }, [
+            el("thead", {}, [el("tr", {}, ["마지막 발생", "함수", "단계", "내용·진단", "묶음 누적"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+            el("tbody", {}, data.items.map(function (item) {
+              return el("tr", {}, [
+                el("td", { "data-label": "마지막 발생", text: kstLabel(item.last_at) }),
+                el("td", { "data-label": "함수", text: errorSourceLabel(item.source) }),
+                el("td", { "data-label": "단계" }, [el("span", { text: ERROR_STAGES[item.stage] || item.stage }), item.status_code != null ? el("span", { class: "chip error-status", text: String(item.status_code) }) : null]),
+                el("td", { class: "error-message", "data-label": "내용·진단" }, [el("div", { text: item.message || "(내용 없음)" }), errorDetails(item)]),
+                el("td", { "data-label": "묶음 누적" }, [el("b", { text: Number(item.repeat_count) + "회" }), Number(item.repeat_count) > 1 ? el("div", { class: "sub", text: "처음 " + kstLabel(item.first_at) }) : null])
+              ]);
+            }))
+          ])
+        ]));
+        pageText.textContent = (total ? offset + 1 : 0) + "–" + (offset + data.items.length) + " / 전체 " + total + "묶음";
+        prev.disabled = offset === 0; next.disabled = offset + data.items.length >= total;
+      } catch (error) {
+        if (!list.isConnected || current !== errorsRequest) return;
+        summary.textContent = "";
+        queryNote.textContent = "";
+        list.textContent = ""; list.appendChild(message(errorsError(error)));
+        list.appendChild(el("button", { type: "button", class: "ghost small", text: "다시 불러오기", onclick: load }));
+      }
+    }
+    // 최근 오류가 있는 함수부터 보여준다. 기록이 없다는 것을 정상 상태로 표시하지 않는다. (Updated: 2026-12-10)
+    function drawSources(sources) {
+      summary.textContent = "";
+      var byKey = Object.create(null);
+      sources.forEach(function (s) { byKey[s.source] = s; });
+      var known = ERROR_SOURCES.map(function (s) { return s[0]; });
+      var keys = sources.map(function (s) { return s.source; }).concat(known.filter(function (key) { return !byKey[key]; }));
+      keys.forEach(function (key) {
+        var info = ERROR_SOURCES.find(function (s) { return s[0] === key; }) || [key, key, "새로 기록된 함수"];
+        var stat = byKey[key];
+        summary.appendChild(el("button", { type: "button", class: "card error-source" + (stat ? " has-errors" : ""), "aria-pressed": String(source === key), onclick: function () { renderErrors(content, hours, source === key ? null : key); } }, [
+          el("span", { class: "error-source-head" }, [el("b", { text: info[1] }), el("span", { class: "chip " + (stat ? "hidden" : ""), text: stat ? "누적 " + Number(stat.events).toLocaleString("ko-KR") + "회" : "기록 없음" })]),
+          el("span", { class: "sub", text: stat ? "마지막 " + kstLabel(stat.last_at) : info[2] })
+        ]));
+      });
+    }
   }
 
   // ---- 신고
@@ -2647,6 +2804,223 @@
         }
       }
       load();
+    }
+  }
+
+  // ---- 이용 현황: 기능별로 만든 건수·쓴 회원 수·일별 추이(2026-12-10, SPEC-045).
+  // 서버 admin_get_feature_usage가 서비스 표의 시각만 세어 숫자만 돌려준다. 이름·연락처는 받지 않는다.
+  var USAGE_METRICS = [
+    ["signup", "회원·동호회", "새 가입", "가입 완료한 회원을 가입일 기준으로 세요."],
+    ["club_create", "회원·동호회", "동호회 만들기", "동호회를 만든 날짜 기준이에요."],
+    ["club_join", "회원·동호회", "동호회 가입", "앱 계정이 연결된 회원의 가입일 기준이에요. 동호회를 만든 사람의 자동 가입은 제외해요."],
+    ["club_match", "경기", "동호회 경기 만들기", "동호회 경기를 만든 날짜 기준이에요. 경기 개최일이나 완료 여부와는 달라요."],
+    ["match_room", "경기", "매치룸 만들기", "동호회에 속하지 않은 매치룸을 만든 날짜 기준이에요."],
+    ["vote", "경기", "출석 투표", "현재 남아 있는 투표를 마지막으로 선택한 날짜에 한 번씩 세요. 선택을 바꾼 횟수나 실제 출석 인원은 아니에요."],
+    ["game_result", "경기", "결과 입력한 게임", "완료된 게임을 종료 시각 기준으로 세요. 종료 시각이 없으면 결과 수정 시각을 사용해요. 회원 수는 결과를 입력한 회원 수예요."],
+    ["session_comment", "경기", "경기방 댓글", "회원이 쓴 경기방 댓글의 작성일 기준이에요. 시스템 댓글은 제외해요."],
+    ["post", "게시판", "게시글", "게시글 작성일 기준이에요. 가입 환영·생일 등 자동 소식은 제외해요."],
+    ["comment", "게시판", "게시글 댓글", "회원이 쓴 게시글 댓글의 작성일 기준이에요. 시스템 댓글은 제외해요."],
+    ["lesson_group", "레슨", "코치 레슨방 만들기", "코치 레슨방을 만든 날짜 기준이에요. 실제 수업 횟수는 아니에요."],
+    ["lesson_personal", "레슨", "개인 레슨방 만들기", "개인 레슨방을 만든 날짜 기준이에요. 실제 수업 횟수는 아니에요."],
+    ["lesson_journal", "레슨", "레슨 일지", "레슨 일지를 작성한 날짜 기준이에요."],
+    ["fee", "회비·정산", "회비 상태 기록", "납부·면제·유예 등 현재 남은 회비 기록을 마지막 수정일에 한 번씩 세요. 납부 건수·금액이나 수정 횟수는 아니에요."],
+    ["ledger", "회비·정산", "장부 기록", "장부 항목을 만든 날짜 기준이에요. 거래일이나 수입·지출 금액은 아니에요."],
+    ["settlement", "회비·정산", "정산 만들기", "정산을 만든 날짜 기준이에요. 정산 완료 여부와는 달라요."],
+    ["personal_schedule", "개인", "개인 일정", "개인 일정을 만든 날짜 기준이에요. 일정 당일이 아니에요."],
+    ["tournament_record", "개인", "대회 기록", "대회 기록을 등록한 날짜 기준이에요. 대회 개최일이 아니에요."]
+  ];
+  var usageRequest = 0;
+  function usageInfo(key) {
+    var found = USAGE_METRICS.find(function (m) { return m[0] === key; });
+    return found ? { group: found[1], label: found[2], note: found[3] } : { group: "기타", label: key, note: "서버에서 제공한 기능별 기록 건수예요." };
+  }
+  function usageError(error) {
+    if (/PGRST202|42883/.test(String(error && error.code)) || /Could not find the function|does not exist/i.test(String(error && error.message)))
+      return "이용 현황 조회 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 새로고침해 주세요.";
+    return friendly(error);
+  }
+  function usageNumber(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+  // 이전 같은 길이 기간과 비교한 차이. 늘면 초록, 줄면 노랑, 같으면 회색.
+  function usageChange(total, prev) {
+    var diff = Number(total) - Number(prev);
+    if (!diff) return el("span", { class: "chip", text: "변화 없음" });
+    var text = (diff > 0 ? "▲ " : "▼ ") + usageNumber(Math.abs(diff));
+    if (Number(prev) > 0) text += " (" + (diff > 0 ? "+" : "") + Math.round(diff / Number(prev) * 100) + "%)";
+    else text += " (새로 생김)";
+    return el("span", { class: "chip " + (diff > 0 ? "live" : "warn"), text: text });
+  }
+  // "YYYY-MM-DD" + i일 → ISO 날짜·표시 날짜·요일. 기기 시간대와 상관없이 계산한다. (Updated: 2026-12-10)
+  function usageDay(from, i) {
+    var p = String(from).split("-").map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + i));
+    return { iso: d.toISOString().slice(0, 10), label: String(d.getUTCMonth() + 1).padStart(2, "0") + "." + String(d.getUTCDate()).padStart(2, "0"), monthDay: (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일", weekday: d.getUTCDay() };
+  }
+  // 현재 조회한 숫자만 CSV로 저장한다. 한글·따옴표·줄바꿈을 보존하고 문자열의 수식 실행을 막는다. (2026-12-10)
+  function downloadUsageCsv(filename, rows) {
+    var csv = "\uFEFF" + rows.map(function (row) {
+      return row.map(function (value) {
+        var cell = String(value == null ? "" : value);
+        if (typeof value === "string" && /^[\s\uFEFF]*[=+@-]/.test(cell)) cell = "'" + cell;
+        return '"' + cell.replace(/"/g, '""') + '"';
+      }).join(",");
+    }).join("\r\n") + "\r\n";
+    var url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    var link = el("a", { href: url, download: filename });
+    document.body.appendChild(link);
+    try { link.click(); } finally { link.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000); }
+  }
+  // 정렬·기능 선택 유지, 날짜별 수치 선택, 집계 의미와 CSV 내보내기를 추가했다. (Updated: 2026-12-10)
+  function renderUsage(content, days, selected, order) {
+    days = days || 30;
+    selected = selected || "all";
+    order = order || "group";
+    var current = ++usageRequest;
+    content.textContent = "";
+    var period = el("select", { "aria-label": "이용 현황 기간" }, [7, 30, 90].map(function (n) { return el("option", { value: n, selected: n === days, text: "최근 " + n + "일" }); }));
+    period.addEventListener("change", function () { renderUsage(content, Number(period.value), selected, order); });
+    content.appendChild(el("div", { class: "list-toolbar" }, [
+      el("span", { class: "sub", text: "조회 기간(오늘 포함)" }), period,
+      el("button", { type: "button", class: "ghost small", text: "새로고침", onclick: function () { renderUsage(content, days, selected, order); } })
+    ]));
+    var body = el("div", {}, [el("p", { class: "sub", role: "status", text: "이용 현황을 불러오는 중…" })]);
+    content.appendChild(body);
+    content.appendChild(el("p", { class: "sub usage-note", text: "한국 시간 날짜 기준이에요. 심사관 계정이 한 일은 빼고, 지워진 글·경기는 세지 않아요. 미니게임·화면 조회처럼 서버에 남지 않는 사용은 셀 수 없어요. 이용 회원 수는 기록에 연결된 회원을 기능별로 중복 없이 세므로, 기능별 회원 수를 더하면 전체 회원 수와 달라요." }));
+    load();
+    async function load() {
+      try {
+        var result = await sb.rpc("admin_get_feature_usage", { p_days: days });
+        if (!body.isConnected || current !== usageRequest) return;
+        if (result.error) throw result.error;
+        var data = result.data;
+        if (!data || !Array.isArray(data.metrics) || !data.active) throw new Error("Invalid usage");
+        draw(data);
+      } catch (error) {
+        if (!body.isConnected || current !== usageRequest) return;
+        body.textContent = ""; body.appendChild(message(usageError(error)));
+        body.appendChild(el("button", { type: "button", class: "ghost small", text: "다시 불러오기", onclick: function () { renderUsage(content, days, selected, order); } }));
+      }
+    }
+    function draw(data) {
+      body.textContent = "";
+      var byKey = {};
+      data.metrics.forEach(function (m) { byKey[m.key] = m; });
+      var signup = byKey.signup || { total: 0, prev: 0 };
+      var features = data.metrics.filter(function (m) { return m.key !== "signup"; });
+      var top = features.slice().sort(function (a, b) { return Number(b.total) - Number(a.total); })[0];
+      var prevFrom = usageDay(data.from, -days).iso, prevTo = usageDay(data.from, -1).iso;
+      body.appendChild(el("div", { class: "usage-period-note" }, [
+        el("p", { text: "조회 " + data.from + " ~ " + data.to + " · 비교 " + prevFrom + " ~ " + prevTo + " (한국 시간)" }),
+        el("p", { class: "sub", text: "오늘은 집계 중이에요. 이전 기간은 하루 전체를 포함하므로 증감 수치는 오늘 활동에 따라 달라져요. 최근 접속은 선택한 기간과 관계없이 현재 기준이에요." })
+      ]));
+      var stats = el("div", { class: "stats usage-stats" });
+      [["새 가입", usageNumber(signup.total) + "명", usageChange(signup.total, signup.prev), "이전 " + days + "일과 비교"],
+        ["기능을 쓴 회원", usageNumber(data.feature_users) + "명", usageChange(data.feature_users, data.prev_feature_users), "가입 외 기능 기록이 있는 회원 · 중복 제외"],
+        ["최근 7일 접속", usageNumber(data.active.d7) + "명", null, "24시간 " + usageNumber(data.active.d1) + "명 · 30일 " + usageNumber(data.active.d30) + "명"],
+        ["기록이 가장 많은 기능", top && Number(top.total) > 0 ? usageInfo(top.key).label : "아직 없음", null, top && Number(top.total) > 0 ? usageNumber(top.total) + "건 · " + usageNumber(top.users) + "명" : "선택한 기간에 만든 기록이 없어요"]
+      ].forEach(function (item) {
+        stats.appendChild(el("div", { class: "card stat usage-stat" }, [el("span", { text: item[0] }), el("b", { text: item[1] }), item[2], el("span", { text: item[3] })]));
+      });
+      body.appendChild(stats);
+
+      var chartPanel = el("section", { class: "card dashboard-panel usage-chart-panel" });
+      var tablePanel = el("section", { class: "card dashboard-panel" }, [panelHeading("기능별 이용", "기능 이름을 누르면 집계 기준과 일별 추이를 볼 수 있어요. CSV는 선택한 기간의 전체 기능을 저장해요. 좁은 화면에서는 표를 좌우로 밀어 보세요.")]);
+      var buttons = [];
+      function drawChart() {
+        chartPanel.textContent = "";
+        var daily, title;
+        if (selected !== "all" && byKey[selected]) { daily = byKey[selected].daily || []; title = usageInfo(selected).label; }
+        else {
+          selected = "all"; title = "전체 기능 합계(가입 제외)";
+          daily = (features[0] && features[0].daily || []).map(function (_, i) { return features.reduce(function (sum, m) { return sum + Number((m.daily || [])[i] || 0); }, 0); });
+        }
+        var sum = daily.reduce(function (a, b) { return a + Number(b); }, 0);
+        chartPanel.appendChild(panelHeading("일별 추이 · " + title, usageDay(data.from, 0).label + " ~ " + usageDay(data.from, daily.length - 1).label + " · 합계 " + usageNumber(sum) + "건",
+          selected !== "all" ? el("button", { type: "button", class: "text-button", text: "전체 합계 보기", onclick: function () { selected = "all"; drawChart(); syncButtons(); } }) : null));
+        chartPanel.appendChild(el("p", { class: "sub usage-definition", text: selected === "all" ? "가입을 제외한 기능별 기록 건수의 합계예요. 앱 방문 횟수나 이용 회원 수는 아니에요." : usageInfo(selected).note }));
+        var maximum = Math.max.apply(null, [1].concat(daily.map(Number)));
+        var dense = daily.length > 31;
+        var chart = el("ol", { class: "usage-chart" + (dense ? " dense" : ""), "aria-label": title + " 일별 건수" });
+        var detail = el("p", { class: "usage-day-detail", role: "status", "aria-live": "polite" });
+        var dayButtons = [];
+        function pickDay(index) {
+          dayButtons.forEach(function (button, i) { button.setAttribute("aria-pressed", String(i === index)); button.tabIndex = i === index ? 0 : -1; });
+          detail.textContent = usageDay(data.from, index).iso + " · " + title + " · " + usageNumber(daily[index]) + "건" + (index === daily.length - 1 ? " (오늘 집계 중)" : "");
+        }
+        daily.forEach(function (n, i) {
+          var day = usageDay(data.from, i);
+          var showLabel = !dense || day.weekday === 1 || i === daily.length - 1;
+          var bar = el("button", { type: "button", class: "usage-chart-bar", title: day.monthDay + " " + n + "건", "aria-label": day.monthDay + " " + n + "건", onclick: function () { pickDay(i); }, onkeydown: function (event) {
+            var next = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(daily.length - 1, i + 1), Home: 0, End: daily.length - 1 }[event.key];
+            if (next === undefined) return;
+            event.preventDefault(); pickDay(next); dayButtons[next].focus();
+          } }, [
+            el("span", { class: "usage-chart-count", "aria-hidden": "true", text: Number(n) > 0 && !dense ? String(n) : "" }),
+            el("div", { class: "deletion-chart-track", "aria-hidden": "true" }, [el("span", { class: "deletion-chart-fill", style: "height:" + Number(n) / maximum * 100 + "%" })]),
+            el("span", { class: "usage-chart-day", "aria-hidden": "true", text: showLabel ? day.label : "" })
+          ]);
+          dayButtons.push(bar);
+          chart.appendChild(el("li", { class: day.weekday === 0 || day.weekday === 6 ? "weekend" : null, "aria-label": day.monthDay + " " + n + "건" }, [bar]));
+        });
+        chartPanel.appendChild(el("div", { class: "deletion-chart-wrap", tabindex: "0", role: "region", "aria-label": "일별 추이 차트, 가로로 스크롤" }, [chart]));
+        chartPanel.appendChild(detail);
+        chartPanel.appendChild(el("p", { class: "sub usage-chart-hint", text: (dense ? "날짜는 월요일마다 표시해요. " : "") + "막대를 누르면 날짜와 건수를 확인할 수 있어요. 키보드는 좌우 방향키로 이동하세요." }));
+        if (daily.length) pickDay(daily.length - 1);
+      }
+      function syncButtons() { buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.key === selected)); }); }
+
+      var sort = el("select", { "aria-label": "기능 정렬" }, [["group", "기능 묶음순"], ["total", "기록 건수 많은순"], ["users", "이용 회원 많은순"]].map(function (option) { return el("option", { value: option[0], selected: option[0] === order, text: option[1] }); }));
+      sort.addEventListener("change", function () { order = sort.value; drawRows(); });
+      var exportFeedback = el("p", { class: "sub", role: "status" });
+      function exportCsv(daily) {
+        try {
+          var rows;
+          if (daily) {
+            rows = [["날짜(KST·마지막 날 집계 중)", "전체 기능 합계(가입 제외)"].concat(data.metrics.map(function (m) { return usageInfo(m.key).label; }))];
+            for (var i = 0; i < days; i++) {
+              rows.push([usageDay(data.from, i).iso, features.reduce(function (sum, m) { return sum + Number(m.daily[i]); }, 0)].concat(data.metrics.map(function (m) { return Number(m.daily[i]); })));
+            }
+          } else {
+            rows = [["조회 시작일(KST)", "조회 종료일(KST·오늘 집계 중)", "비교 시작일(KST)", "비교 종료일(KST)", "묶음", "기능", "기록 건수", "이전 기간 건수", "증감 건수", "이용 회원 수", "집계 기준"]].concat(data.metrics.map(function (m) {
+              var info = usageInfo(m.key);
+              return [data.from, data.to, prevFrom, prevTo, info.group, info.label, Number(m.total), Number(m.prev), Number(m.total) - Number(m.prev), Number(m.users), info.note];
+            }));
+          }
+          downloadUsageCsv("baekok-usage-" + (daily ? "daily-" : "summary-") + data.from + "-" + data.to + ".csv", rows);
+          exportFeedback.textContent = "CSV 다운로드를 시작했어요. 오늘 수치는 집계 중이에요.";
+        } catch (_) { exportFeedback.textContent = "CSV를 저장하지 못했어요. 다시 시도해 주세요."; }
+      }
+      tablePanel.appendChild(el("div", { class: "list-toolbar usage-table-tools" }, [sort,
+        el("button", { type: "button", class: "ghost small", text: "요약 CSV", onclick: function () { exportCsv(false); } }),
+        el("button", { type: "button", class: "ghost small", text: "일별 CSV", onclick: function () { exportCsv(true); } })
+      ]));
+      tablePanel.appendChild(exportFeedback);
+      var tbody = el("tbody");
+      // 건수와 이용 폭을 따로 비교할 수 있게 표만 정렬한다. 차트 선택과 서버 조회는 유지한다. (2026-12-10)
+      function drawRows() {
+        tbody.textContent = ""; buttons = [];
+        var rows = [], lastGroup = null, metrics = data.metrics.slice();
+        if (order !== "group") metrics.sort(function (a, b) { return Number(b[order]) - Number(a[order]) || String(a.key).localeCompare(String(b.key)); });
+        metrics.forEach(function (m) {
+          var info = usageInfo(m.key);
+          if (order === "group" && info.group !== lastGroup) {
+            lastGroup = info.group;
+            rows.push(el("tr", { class: "usage-group-row" }, [el("th", { scope: "colgroup", colspan: "4", text: info.group })]));
+          }
+          var pick = el("button", { type: "button", class: "usage-pick", title: info.note, "data-key": m.key, "aria-pressed": String(m.key === selected), onclick: function () { selected = m.key; drawChart(); syncButtons(); chartPanel.scrollIntoView({ block: "nearest" }); } }, [info.label]);
+          buttons.push(pick);
+          rows.push(el("tr", {}, [el("td", {}, [pick]), el("td", { text: usageNumber(m.total) + "건" }), el("td", {}, [usageChange(m.total, m.prev)]), el("td", { text: usageNumber(m.users) + "명" })]));
+        });
+        rows.forEach(function (row) { tbody.appendChild(row); });
+      }
+      tablePanel.appendChild(el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "기능별 이용 표" }, [
+        el("table", { class: "usage-table" }, [
+          el("thead", {}, [el("tr", {}, ["기능", "기록 건수", "이전 " + days + "일 대비", "이용 회원"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+          tbody
+        ])
+      ]));
+      drawRows(); drawChart();
+      body.appendChild(chartPanel);
+      body.appendChild(tablePanel);
     }
   }
 

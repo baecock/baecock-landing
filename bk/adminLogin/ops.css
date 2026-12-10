@@ -348,6 +348,69 @@ button.tl-delete-row { min-height:32px; padding:6px 8px; color:var(--danger); fo
 
 .deletion-pending-table { min-width:780px; }
 .deletion-pending-table td:first-child { min-width:140px; }
+
+/* Read-only feature usage overview (2026-12-10). Bars reuse the deletion chart track/fill. */
+.usage-stat { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.usage-stat b { font-size:28px; overflow-wrap:anywhere; } .usage-stat>span:last-child { font-size:11px; }
+.usage-note { margin:16px 0 0; }
+.usage-period-note { margin-bottom:20px; font-size:12px; overflow-wrap:anywhere; }
+.usage-period-note p { margin:0 0 6px; }
+.usage-definition { margin:0 0 16px; }
+.usage-table-tools { margin:0 0 12px; }
+.usage-table-tools+ p:empty { display:none; }
+.usage-chart-panel { margin-bottom:20px; }
+.usage-chart { display:flex; gap:6px; padding:4px 0; margin:0; list-style:none; min-height:178px; }
+.usage-chart li { flex:1 0 26px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.usage-chart.dense { gap:3px; } .usage-chart.dense li { flex-basis:28px; }
+/* Touch and keyboard selection share one focused day, including zero-count bars. (2026-12-10) */
+button.usage-chart-bar { display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; min-width:26px; padding:4px 0; border:0; border-radius:6px; background:none; color:var(--text); font-weight:400; }
+button.usage-chart-bar:hover:not(:disabled),button.usage-chart-bar[aria-pressed="true"] { background:var(--brand-soft); }
+button.usage-chart-bar:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+button.usage-chart-bar[aria-pressed="true"] .usage-chart-day { color:var(--brand); font-weight:700; }
+.usage-day-detail { margin:12px 0 0; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.usage-chart-count,.usage-chart-day { min-height:13px; font-size:10px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.usage-chart-count { color:var(--text); } .usage-chart-day { color:var(--sub); }
+.usage-chart li.weekend .usage-chart-day { color:var(--danger); }
+.usage-chart-hint { margin:12px 0 0; font-size:11px; }
+.usage-table { min-width:440px; }
+.usage-table td:nth-child(n+2) { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.usage-group-row th { padding:10px 12px; }
+button.usage-pick { min-height:0; padding:0; border:0; background:none; color:var(--text); font-weight:500; text-align:left; }
+button.usage-pick:hover:not(:disabled) { background:none; color:var(--brand); text-decoration:underline; }
+button.usage-pick[aria-pressed="true"] { color:var(--brand); font-weight:700; }
+@media(max-width:760px) { .usage-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .usage-stat { padding:16px; } .usage-stat b { font-size:22px; } }
+
+/* Server function error log (2026-12-10). Source cards filter the list below. */
+.error-sources { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-bottom:20px; }
+button.error-source { display:flex; flex-direction:column; align-items:stretch; gap:8px; margin:0; padding:16px 18px; min-height:0; text-align:left; font-weight:400; color:var(--text); background:var(--card); border:1px solid var(--line); }
+button.error-source:hover:not(:disabled) { background:var(--hover); border-color:var(--sub); }
+button.error-source.has-errors { border-color:var(--danger); }
+button.error-source[aria-pressed="true"] { border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-soft); }
+.error-source-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.error-source-head b { font-size:14px; } .error-source-head .chip { white-space:nowrap; }
+.error-source>.sub { font-size:12px; }
+.error-table { min-width:720px; }
+.error-table td { font-size:12px; vertical-align:top; }
+.error-table td:first-child,.error-table td:nth-child(2) { white-space:nowrap; }
+.error-table .error-status { margin-left:6px; }
+.error-message { min-width:240px; max-width:460px; overflow-wrap:anywhere; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; }
+.error-query-note:empty { display:none; }
+.error-details { margin-top:10px; font-family:inherit; }
+.error-details summary { cursor:pointer; color:var(--brand); font-family:system-ui,sans-serif; font-size:12px; }
+.error-advice { font-family:system-ui,sans-serif; font-size:12px; line-height:1.7; color:var(--text); }
+.error-details textarea { display:block; width:100%; box-sizing:border-box; margin:12px 0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; resize:vertical; }
+.error-details .sub { white-space:normal; }
+@media(max-width:760px) { .error-sources { grid-template-columns:minmax(0,1fr); gap:8px; } button.error-source { padding:14px; } }
+/* Error diagnostics stay in one column on narrow screens. (2026-12-10) */
+@media(max-width:760px) {
+  .error-table { min-width:0; }
+  .error-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .error-table tbody,.error-table tr,.error-table td { display:block; }
+  .error-table tbody tr { margin:0 0 12px; padding:12px; border:1px solid var(--line); border-radius:10px; }
+  .error-table td,.error-table td:first-child,.error-table td:nth-child(2) { padding:6px 0; border:0; white-space:normal; }
+  .error-table td:before { content:attr(data-label); display:block; margin-bottom:4px; color:var(--sub); font-family:system-ui,sans-serif; font-size:11px; }
+  .error-table .error-message { min-width:0; max-width:none; }
+}
 .tl-edit-table textarea { word-break:keep-all; overflow-wrap:anywhere; }
 
 /* Short reusable copy drafts for notices, maintenance and home news. */
