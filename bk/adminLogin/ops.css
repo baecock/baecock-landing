@@ -411,6 +411,71 @@ button.error-source[aria-pressed="true"] { border-color:var(--brand); box-shadow
   .error-table td:before { content:attr(data-label); display:block; margin-bottom:4px; color:var(--sub); font-family:system-ui,sans-serif; font-size:11px; }
   .error-table .error-message { min-width:0; max-width:none; }
 }
+/* Retention and funnel page (2026-12-10). */
+.retention-panel { margin-bottom:20px; }
+.ret-chart-wrap { overflow-x:auto; max-width:100%; }
+.ret-chart { display:flex; gap:4px; margin:0; padding:4px 0; list-style:none; min-height:170px; }
+.ret-chart li { flex:1 0 18px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+.ret-chart-count,.ret-chart-day { min-height:13px; font-size:10px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ret-chart-count { color:var(--text); } .ret-chart-day { color:var(--sub); }
+.ret-chart-track { width:100%; max-width:24px; height:118px; display:flex; align-items:flex-end; background:var(--bg); border-radius:5px; overflow:hidden; }
+.ret-chart-fill { display:block; width:100%; background:var(--brand); border-radius:5px 5px 0 0; }
+.ret-chart li.untracked .ret-chart-track { background:repeating-linear-gradient(135deg,var(--bg) 0 4px,var(--line) 4px 5px); }
+/* A selected day works on touch devices and has one keyboard stop. (2026-12-10) */
+button.ret-chart-button { display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; min-width:28px; padding:4px 0; border:0; border-radius:6px; background:none; color:var(--text); font-weight:400; }
+button.ret-chart-button:hover:not(:disabled),button.ret-chart-button[aria-pressed="true"] { background:var(--brand-soft); }
+button.ret-chart-button:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+.ret-cell.ongoing { outline:1px dashed var(--brand); outline-offset:-3px; }
+.ret-cell .ret-cell-state { display:block; margin-top:4px; white-space:normal; }
+.ret-cell.future { color:var(--sub); font-size:11px; }
+.ret-export-controls { margin-top:14px; }
+@media(max-width:760px) { .retention-panel .panel-heading { flex-direction:column; align-items:stretch; } }
+.ret-table { min-width:760px; }
+.ret-table th[scope="row"] { white-space:nowrap; background:transparent; color:var(--text); font-weight:600; }
+.ret-table td { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ret-cell { text-align:center; min-width:64px; }
+.ret-cell b { display:block; font-size:13px; } .ret-cell .sub { font-size:10px; }
+.ret-cell.untracked { color:var(--sub); font-size:11px; }
+.ret-note { margin:12px 0 0; font-size:11px; }
+.funnel { list-style:none; margin:0 0 12px; padding:0; display:grid; gap:14px; }
+.funnel-step { display:grid; grid-template-columns:240px minmax(0,1fr) 230px; gap:16px; align-items:center; }
+.retention-panel .panel-heading select { width:auto; min-width:160px; flex:none; }
+.funnel-label { display:flex; flex-direction:column; gap:3px; min-width:0; } .funnel-label .sub { font-size:11px; }
+.funnel-bar { height:14px; border-radius:7px; background:var(--bg); overflow:hidden; }
+.funnel-bar span { display:block; height:100%; border-radius:7px; background:var(--brand); }
+.funnel-numbers { display:flex; flex-direction:column; gap:2px; font-variant-numeric:tabular-nums; } .funnel-numbers .sub { font-size:11px; }
+@media(max-width:760px) { .funnel-step { grid-template-columns:minmax(0,1fr); gap:6px; } }
+/* Member and club detail pages (2026-12-10). */
+.list-actions { gap:6px; flex-wrap:nowrap; }
+.detail-toolbar { justify-content:space-between; }
+.detail-head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:20px; align-items:start; }
+.detail-title { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.detail-title h2 { margin:0; font-size:22px; overflow-wrap:anywhere; }
+.detail-info { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 16px; margin:0; font-size:13px; }
+.detail-info dt { color:var(--sub); } .detail-info dd { margin:0; overflow-wrap:anywhere; }
+.detail-checks { margin:0; padding:0; list-style:none; display:grid; gap:8px; }
+.detail-checks li { padding:10px 12px; border-radius:10px; font-size:13px; background:#edf4ff; color:#2165bd; overflow-wrap:anywhere; }
+.detail-checks li.warn { background:#fff4d9; color:#946014; }
+.detail-grid { align-items:stretch; }
+.detail-body>.card { margin-bottom:20px; }
+.detail-table td { font-size:12px; vertical-align:middle; }
+.detail-notifications td:nth-child(3) { min-width:180px; overflow-wrap:anywhere; }
+.club-member-table { min-width:760px; }
+button.link-button { min-height:0; padding:0; border:0; background:none; color:var(--brand); font-weight:600; text-align:left; text-decoration:underline; }
+button.link-button:hover:not(:disabled) { background:none; color:var(--brand); }
+button.link-button:disabled { color:var(--sub); text-decoration:none; opacity:1; }
+.detail-notes { display:grid; margin-bottom:12px; }
+.detail-note { padding:12px 0; border-top:1px solid var(--line); }
+.detail-note .row { justify-content:space-between; }
+.detail-note p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
+.detail-filter { margin-bottom:14px; }
+/* Role changes present the target, effect and internal reason together. (2026-12-10) */
+.role-confirm { margin-top:18px; padding:18px; border:1px solid var(--brand); border-radius:12px; background:var(--bg); }
+.role-confirm textarea { width:100%; box-sizing:border-box; min-height:100px; margin:8px 0 12px; }
+.role-confirm label { display:block; margin-top:12px; font-size:12px; font-weight:600; }
+.role-confirm .msg { margin:12px 0; }
+@media (prefers-color-scheme:dark) { .detail-checks li { background:#203955; color:#a3caff; } .detail-checks li.warn { background:#43351d; color:#f1cb82; } }
+@media(max-width:760px) { .detail-head { grid-template-columns:minmax(0,1fr); } .detail-info { grid-template-columns:minmax(0,1fr); gap:2px; } .detail-info dd { margin-bottom:8px; } }
 .tl-edit-table textarea { word-break:keep-all; overflow-wrap:anywhere; }
 
 /* Short reusable copy drafts for notices, maintenance and home news. */

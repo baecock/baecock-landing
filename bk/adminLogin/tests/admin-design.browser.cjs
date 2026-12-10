@@ -5,11 +5,16 @@ try { playwright = require('playwright'); } catch (_) { playwright = require('/U
 const site = path.resolve(__dirname, '../../..');
 const shots = process.env.ADMIN_SCREENSHOT_DIR || '/private/tmp/baecock-admin-design';
 const mock = `
-window.testState = { calls: [], loggedIn: false, failServer: false, empty: false, deletionMode: 'normal', usageMode: 'normal', errorsMode: 'normal' };
+window.testState = { calls: [], loggedIn: false, failServer: false, empty: false, deletionMode: 'normal', usageMode: 'normal', errorsMode: 'normal', detailMode: 'normal', roleMode: 'normal', retentionMode: 'normal', notes: [] };
 window.supabase = { createClient: () => ({
  auth: { getSession: async () => ({data:{session: testState.loggedIn ? {} : null}}), signInWithPassword: async () => { testState.loggedIn = true; return {}; }, signOut: async () => { testState.loggedIn = false; return {}; } },
  rpc: async (name, args) => {
   testState.calls.push({name, args});
+  if(['admin_add_member_note','admin_delete_member_note'].includes(name)) {
+   if(testState.noteMode==='throw') throw new Error('fixture offline');
+   if(testState.noteMode==='error') return {error:{message:'fixture failed'}};
+   if(testState.noteMode==='delay') await new Promise(resolve=>{testState.pendingNote=resolve;});
+  }
   if (['admin_get_deletion_summary','admin_list_pending_deletions','admin_list_deletion_notes'].includes(name)) {
    if(testState.deletionMode==='missing') return {error:{code:'PGRST202',message:'missing function'}};
    const empty=testState.deletionMode==='empty',paging=testState.deletionMode==='paging';
@@ -55,6 +60,58 @@ window.supabase = { createClient: () => ({
    {id:'r1',title:'게시글 내 반복적인 광고가 있어요',reason:'spam',target_type:'post',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-05T01:30:00Z'},
    {id:'r2',title:'댓글 내용을 확인해 주세요',reason:'harassment',target_type:'postComment',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-05T00:12:00Z'},
    {id:'r3',title:'동호회 소개 정보 확인 요청',reason:'other',target_type:'club',status:'pending',reporter_nickname:'테스트 회원',created_at:'2026-12-04T23:45:00Z'}]};
+  if (['admin_get_member_detail','admin_get_club_detail'].includes(name) && testState.detailMode==='missing') return {error:{code:'PGRST202',message:'missing function'}};
+  if (name === 'admin_get_member_detail') return {data:{
+   member:{id:'m1',name:'김배콕',nickname:'오늘도 배드민턴',created_at:'2026-11-05T01:00:00Z',last_active_at:'2026-12-09T01:00:00Z',deletion_requested_at:null,providers:['kakao'],last_sign_in_at:'2026-12-09T01:00:00Z',is_reviewer:false},
+   suspension:null, devices:[{platform:'android',app_version:'1.0.0',build_number:'13',last_seen_at:'2026-12-09T01:00:00Z'}],
+   notification_setting:{push_enabled:true,disabled_categories:['news'],disabled_kinds:[],marketing_consent:false}, muted_count:1,
+   push_30d:{total:12,sent:9,failed:2,skipped:1,waiting:0},
+   notifications:[{kind:'comment',label:'댓글',title:'<img src=x onerror=alert(1)> 님이 댓글을 남겼어요',created_at:'2026-12-09T02:00:00Z',push_status:'failed',push_attempts:3,read_at:null,opened_at:null},
+    {kind:'join_result',label:'가입 결과',title:'🎉 가입이 승인되었어요',created_at:'2026-12-08T02:00:00Z',push_status:'sent',push_attempts:1,read_at:'2026-12-08T03:00:00Z',opened_at:'2026-12-08T03:00:00Z'}],
+   clubs:[{club_member_id:'cm1',club_id:'c1',club_name:'배콕 배드민턴 클럽',role:'operator',officer_title:'회장',status:'active',joined_at:'2026-11-05T01:00:00Z',last_visit_at:'2026-12-09T01:00:00Z'}],
+   activity:{posts:{d30:3,all:5},comments:{d30:1,all:1},votes:{d30:4,all:4},games:{d30:6,all:10}},
+   reports:{by_member:1,against_member:0,against_content:2,pending_against:1}, notes:testState.notes.slice().reverse()}};
+  if (name === 'admin_add_member_note') { const note={id:testState.notes.length+1,body:args.p_body.trim(),created_at:'2026-12-10T03:00:00Z'}; testState.notes.push(note); return {data:note}; }
+  if (name === 'admin_delete_member_note') { testState.notes=testState.notes.filter(n=>n.id!==args.p_note_id); return {data:null}; }
+  if (name === 'admin_get_club_detail') {
+   const detail={
+   club:{id:'c1',name:'배콕 배드민턴 클럽',region:'서울 강남구',activity_location_name:'강남 체육관',is_public:true,join_approval_required:true,created_at:'2026-11-05T01:00:00Z',creator_id:'m1',creator_name:'김배콕',hidden_reason:null,is_reviewer_club:false},
+   counts:{active_app:3,active_offline:1,pending:2,gone:1},
+   activity:{last_visit_at:'2026-12-09T01:00:00Z',last_post_at:'2026-12-08T01:00:00Z',last_match_at:'2026-12-07T01:00:00Z',posts_30d:5,matches_30d:3,joins_30d:2},
+   members:[{club_member_id:'cm1',member_id:'m1',name:'김배콕',role:'operator',officer_title:'회장',joined_at:'2026-11-05T01:00:00Z',last_visit_at:'2026-12-09T01:00:00Z',last_active_at:'2026-10-20T01:00:00Z'},
+    {club_member_id:'cm2',member_id:'m2',name:'이총무',role:'operator',officer_title:'총무',joined_at:'2026-11-06T01:00:00Z',last_visit_at:'2026-12-09T01:00:00Z',last_active_at:new Date().toISOString()},
+    {club_member_id:'cm3',member_id:'m3',name:'박회원',role:'member',officer_title:null,joined_at:'2026-11-20T01:00:00Z',last_visit_at:'2026-12-08T01:00:00Z',last_active_at:new Date().toISOString()},
+    {club_member_id:'cm4',member_id:null,name:'미가입 최씨',role:'member',officer_title:null,joined_at:'2026-11-21T01:00:00Z',last_visit_at:null,last_active_at:null}],
+   role_log:[{id:1,action:'club_role:make_operator',created_at:'2026-12-01T01:00:00Z',from_role:'member',from_title:null,to_role:'operator',to_title:'총무',reason:'<b>요청 확인</b>',target_name:'이총무'}]};
+   if(testState.detailMode==='large') {
+    detail.members=detail.members.slice(0,2).concat(Array.from({length:205},(_,i)=>({club_member_id:'bulk'+i,member_id:i%2?'bulk-member'+i:null,name:'동명이인 회원',role:'member',officer_title:null,joined_at:'2026-11-20T01:00:00Z',last_active_at:null,last_visit_at:null})));
+   }
+   if(testState.detailMode==='no-activity') detail.members[0].last_active_at=null;
+   return {data:detail};
+  }
+  if (name === 'admin_set_club_role_checked') {
+   if(testState.roleMode==='delay') await new Promise(resolve=>{testState.pendingRole=resolve;});
+   if(testState.roleMode==='throw') throw new Error('fixture offline');
+   if(testState.roleMode==='missing') return {error:{code:'PGRST202',message:'missing function'}};
+   if(testState.roleMode==='stale') return {error:{code:'P0001',message:'state changed',hint:'stale_state'}};
+   return testState.roleMode==='last' ? {error:{code:'P0001',message:'last operator',hint:'last_operator'}} : {data:{ok:true}};
+  }
+  if (name === 'admin_get_retention') {
+   if(['missing','retention-failed'].includes(testState.retentionMode)) return {error:{code:'PGRST202',message:'missing function'}};
+   const history=testState.retentionMode==='history',today=history?24:10;
+   const day=n=>new Date(Date.UTC(2026,11,today+n)).toISOString().slice(0,10), since=Date.UTC(2026,11,10), thisWeek=Date.UTC(2026,11,history?21:7);
+   const daily=Array.from({length:30},(_,i)=>({day:day(i-29),active:day(i-29)<'2026-12-10'?null:history?(i===29?5:0):5}));
+   const cohorts=Array.from({length:8},(_,i)=>{const ws=thisWeek-7*i*86400000;const weeks=[];for(let k=1;k<=8;k++){const start=ws+7*k*86400000;if(start>thisWeek)break;weeks.push(start+6*86400000<since?{k,tracked:false}:{k,tracked:true,partial:start<since,active:2});}
+    if(history) weeks.forEach(w=>{if(w.tracked&&ws+7*w.k*86400000===Date.UTC(2026,11,14))w.active=0;});
+    return {week_start:new Date(ws).toISOString().slice(0,10),size:history&&i===2?0:i===0?3:5,weeks};});
+   return {data:{tracking_since:'2026-12-10',today:day(0),active:{d1:5,d7:5,d30:5},daily,cohorts}};
+  }
+  if (name === 'admin_get_funnel') {
+   if(['missing','funnel-failed'].includes(testState.retentionMode)) return {error:{code:'PGRST202',message:'missing function'}};
+   if(args.p_days===7) await new Promise(resolve=>setTimeout(resolve,180));
+   const n=testState.retentionMode==='empty'?0:args.p_days===null?150:args.p_days===7?10:args.p_days===90?100:40;
+   return {data:{from:null,to:'2026-12-10',days:args.p_days,recent_signups_7d:Math.round(n*0.25),steps:[{key:'signup',count:n},{key:'joined',count:Math.round(n*0.6)},{key:'played',count:Math.round(n*0.35)},{key:'finished',count:Math.round(n*0.3)}],joined_detail:{club:Math.round(n*0.5),room:Math.round(n*0.2),both:Math.round(n*0.1)}}};
+  }
   if (name === 'admin_list_members') return {data:{total:1,items:[{id:'m1',name:'김배콕',nickname:'오늘도 배드민턴',created_at:'2026-11-05T01:00:00Z',provider:'kakao',club_count:2,last_visit_at:'2026-12-05T01:00:00Z'}]}};
   if (name === 'admin_list_clubs') return {data:{total:1,items:[{id:'c1',name:'배콕 배드민턴 클럽',region:'서울 강남구',president:'김배콕',member_count:42,is_public:true,join_approval_required:true,created_at:'2026-11-05T01:00:00Z',last_activity_at:'2026-12-05T01:00:00Z'}]}};
   if (name === 'admin_get_app_notices') return {data:[{id:'n1',title:'서비스 이용 안내',body:'환영합니다.',starts_at:'2026-01-01T00:00:00Z'}]};
@@ -125,7 +182,7 @@ window.supabase = { createClient: () => ({
   assert.equal(await page.locator('.metric').count(),4);
   assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-dashboard');
   await page.screenshot({path:path.join(shots,'dashboard-desktop.png'),fullPage:true});
-  for (const id of ['usage','reports','members','deletions','clubs','events','draw','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server','errors']) {
+  for (const id of ['usage','retention','reports','members','deletions','clubs','events','draw','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server','errors']) {
    await page.locator('#nav-'+id).click();
    await page.waitForTimeout(80);
    assert.equal(await page.locator('[aria-current=page]').getAttribute('id'),'nav-'+id);
@@ -359,6 +416,257 @@ window.supabase = { createClient: () => ({
   await page.waitForTimeout(150);
   await page.screenshot({path:path.join(shots,'errors-dark.png'),fullPage:true});
   await page.emulateMedia({colorScheme:'light'});
+  // 재방문·전환
+  await page.locator('#nav-retention').click();
+  await page.getByText('오늘 앱을 연 회원',{exact:true}).waitFor();
+  await page.getByText('앱을 연 날은 2026.12.10부터 기록해요.',{exact:false}).waitFor();
+  assert.equal(await page.locator('.ret-chart li').count(),30,'one bar per day');
+  assert.equal(await page.locator('.ret-chart li.untracked').count(),29,'days before tracking are shown as not recorded, not zero');
+  await page.locator('.funnel-step').first().waitFor();
+  assert.equal(await page.locator('.funnel-step').count(),4);
+  await page.getByText('가입자 대비 60% · 이전 단계 대비 60% · 아직 미도달 16명',{exact:true}).waitFor();
+  assert.equal(await page.locator('.ret-table tbody tr').count(),8,'eight signup weeks');
+  assert.equal(await page.locator('.ret-cell.untracked').count(),21,'weeks before tracking say 기록 전');
+  assert.equal(await page.getByText('40%*',{exact:true}).count(),7,'each earlier week shows the partially recorded week with a mark');
+  assert.equal(await page.locator('.ret-cell.ongoing').count(),7,'current observation week is explicitly ongoing');
+  await page.getByText('선택 가입자 40명 중 최근 7일 가입 10명',{exact:false}).waitFor();
+  await page.getByText('동호회·매치룸 모두 참여한 회원 4명',{exact:false}).waitFor();
+  await page.getByText('4. 결과가 있는 경기 참여',{exact:true}).waitFor();
+  const chartButtons=page.locator('.ret-chart-button');
+  await chartButtons.first().click();
+  await page.getByText('2026-11-11 · 기록 전',{exact:true}).waitFor();
+  await chartButtons.first().press('End');
+  await page.getByText('2026-12-10 · 5명 · 오늘 집계 중',{exact:true}).waitFor();
+  assert.equal(await page.locator('.ret-chart-button[tabindex="0"]').count(),1);
+  const dailyExport=await usageCsv('일별 접속 CSV');
+  assert.equal(dailyExport.rows.length,31);
+  assert.deepEqual(dailyExport.rows[1].slice(0,4),['2026-11-11','','기록 전','2026-12-10'],'untracked day does not export zero');
+  assert.deepEqual(dailyExport.rows[30].slice(0,4),['2026-12-10','5','집계 중','2026-12-10']);
+  const cohortsExport=await usageCsv('재방문율 CSV');
+  assert.equal(cohortsExport.rows.length,65,'8 signup weeks times 8 observation weeks plus header');
+  assert(cohortsExport.rows.slice(1).some(r=>r[9]==='대기'&&r[7]===''&&r[8]===''));
+  assert(cohortsExport.rows.slice(1).some(r=>r[9]==='기록 전'&&r[7]===''&&r[8]===''));
+  assert(cohortsExport.rows.slice(1).some(r=>r[9]==='집계 중'&&r[7]==='2'&&r[8]==='40'&&r[10]==='예'));
+  const funnelExport=await usageCsv('퍼널 CSV');
+  assert.equal(funnelExport.rows.length,5);
+  assert.deepEqual(funnelExport.rows[2].slice(0,8),['2026-11-11','2026-12-10','함께 칠 곳 찾기','24','40','60','60','16']);
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_funnel').at(-1).args.p_days,30,'default funnel period is 30 days');
+  await page.screenshot({path:path.join(shots,'retention-desktop.png'),fullPage:true});
+  const retentionCalls=(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_retention').length;
+  await page.getByLabel('전환 가입 기간',{exact:true}).selectOption('7');
+  await page.getByLabel('전환 가입 기간',{exact:true}).selectOption('90');
+  await page.waitForTimeout(250);
+  await page.locator('.funnel-step').first().getByText('100명',{exact:true}).waitFor();
+  await page.getByLabel('전환 가입 기간',{exact:true}).selectOption('all');
+  await page.locator('.funnel-step').first().getByText('150명',{exact:true}).waitFor();
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_funnel').at(-1).args.p_days,null,'all signups');
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_retention').length,retentionCalls,'funnel period changes do not reload retention');
+  await page.evaluate(()=>testState.retentionMode='funnel-failed');
+  await page.getByLabel('전환 가입 기간',{exact:true}).selectOption('30');
+  await page.getByRole('button',{name:'퍼널 다시 불러오기',exact:true}).waitFor();
+  assert.equal(await page.locator('.ret-chart').count(),1,'funnel error preserves retention');
+  assert.equal(await page.getByRole('button',{name:'퍼널 CSV',exact:true}).count(),0,'failed funnel has no stale export');
+  await page.evaluate(()=>testState.retentionMode='normal');
+  await page.getByRole('button',{name:'퍼널 다시 불러오기',exact:true}).click();
+  await page.locator('.funnel-step').first().waitFor();
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_retention').length,retentionCalls,'funnel retry is independent');
+  await page.evaluate(()=>testState.retentionMode='retention-failed');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByRole('button',{name:'재방문 다시 불러오기',exact:true}).waitFor();
+  await page.locator('.funnel-step').first().waitFor();
+  const funnelCalls=(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_funnel').length;
+  await page.evaluate(()=>testState.retentionMode='history');
+  await page.getByRole('button',{name:'재방문 다시 불러오기',exact:true}).click();
+  await page.locator('.ret-table').waitFor();
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_get_funnel').length,funnelCalls,'retention retry does not reset funnel');
+  assert(await page.locator('.ret-cell:not(.ongoing)').getByText('0%',{exact:true}).count()>0,'completed zero-return week is numeric zero');
+  assert(await page.getByText('가입자 없음',{exact:true}).count()>0,'zero cohort denominator is not 0%');
+  const historyCsv=await usageCsv('재방문율 CSV');
+  assert(historyCsv.rows.slice(1).some(r=>r[9]==='관측 주 종료'&&r[7]==='0'&&r[8]==='0'),'completed zero returns stay numeric');
+  assert(historyCsv.rows.slice(1).some(r=>r[9]==='가입자 없음'&&r[7]===''&&r[8]===''),'no denominator has blank rates');
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.screenshot({path:path.join(shots,'retention-dark.png'),fullPage:true});
+  await page.emulateMedia({colorScheme:'light'});
+  await page.evaluate(()=>testState.retentionMode='empty');
+  await page.getByLabel('전환 가입 기간',{exact:true}).selectOption('7');
+  await page.getByText('선택한 기간에 가입한 회원이 없어 전환율을 계산할 수 없어요.',{exact:true}).waitFor();
+  assert.equal(await page.getByText('NaN',{exact:false}).count(),0);
+  const emptyFunnel=await usageCsv('퍼널 CSV');
+  assert(emptyFunnel.rows.slice(1).every(r=>r[3]==='0'&&r[5]===''&&r[6]===''),'zero signup denominator is never exported as zero percent');
+  await page.evaluate(()=>testState.retentionMode='missing');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('재방문·전환 조회 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).first().waitFor();
+  assert.equal(await page.locator('.funnel-step').count(),0,'unavailable API must not show an empty funnel');
+  assert.equal(await page.locator('.ret-chart').count(),0);
+  await page.evaluate(()=>testState.retentionMode='normal');
+  // 회원 상세
+  await page.locator('#nav-members').click();
+  await page.getByRole('button',{name:'김배콕 자세히',exact:true}).click();
+  await page.getByRole('heading',{name:'김배콕',exact:true}).waitFor();
+  await page.getByText('최근 30일 푸시 실패가 2건 있어요.',{exact:false}).waitFor();
+  await page.getByText('이 회원 또는 이 회원의 글에 대한 처리 대기 신고가 1건 있어요.',{exact:true}).waitFor();
+  await page.getByText('<img src=x onerror=alert(1)> 님이 댓글을 남겼어요',{exact:true}).waitFor();
+  assert.equal(await page.locator('.detail-notifications img').count(),0,'notification titles are text, not HTML');
+  await page.getByText('1.0.0 (13)',{exact:true}).waitFor();
+  await page.getByText('실패 · 3회 시도',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'메모 추가',exact:true}).click();
+  await page.getByText('메모 내용을 입력해 주세요.',{exact:true}).waitFor();
+  assert(!(await page.evaluate(()=>testState.calls)).some(c=>c.name==='admin_add_member_note'),'empty note is not sent');
+  await page.getByLabel('새 메모',{exact:true}).fill('  <b>DM</b> 알림 문의  ');
+  await page.getByRole('button',{name:'메모 추가',exact:true}).click();
+  await page.getByText('메모를 남겼어요.',{exact:true}).waitFor();
+  await page.getByText('<b>DM</b> 알림 문의',{exact:true}).waitFor();
+  assert.deepEqual((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_add_member_note').at(-1).args,{p_member_id:'m1',p_body:'  <b>DM</b> 알림 문의  '});
+  assert.equal(await page.locator('.detail-note b').count(),0,'notes are text, not HTML');
+  // A failed note request keeps the draft; deleting a different note must also keep it.
+  await page.getByLabel('새 메모',{exact:true}).fill('저장 전 입력 유지');
+  await page.evaluate(()=>testState.noteMode='throw');
+  await page.getByRole('button',{name:'메모 추가',exact:true}).click();
+  await page.getByText('처리하지 못했어요.',{exact:false}).waitFor();
+  assert.equal(await page.getByLabel('새 메모',{exact:true}).inputValue(),'저장 전 입력 유지');
+  assert.equal(await page.getByRole('button',{name:'메모 추가',exact:true}).isEnabled(),true,'failed save can be retried');
+  page.once('dialog',d=>d.accept());
+  await page.locator('.detail-note').getByRole('button').click();
+  assert.equal(await page.locator('.detail-note').count(),1,'failed delete keeps existing note');
+  assert.equal(await page.locator('.detail-note button').isEnabled(),true);
+  await page.evaluate(()=>testState.noteMode='normal');
+  await page.screenshot({path:path.join(shots,'member-detail-desktop.png'),fullPage:true});
+  page.once('dialog',d=>d.accept());
+  await page.locator('.detail-note').getByRole('button').click();
+  await page.getByText('메모를 지웠어요.',{exact:true}).waitFor();
+  await page.getByText('아직 메모가 없어요.',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('새 메모',{exact:true}).inputValue(),'저장 전 입력 유지','deleting note does not discard draft');
+  await page.evaluate(()=>testState.noteMode='delay');
+  await page.getByRole('button',{name:'메모 추가',exact:true}).click();
+  await page.waitForFunction(()=>typeof testState.pendingNote==='function');
+  assert.equal(await page.getByRole('button',{name:'메모 추가',exact:true}).isEnabled(),false);
+  const pendingNoteCalls=(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_add_member_note').length;
+  await page.getByRole('button',{name:'메모 추가',exact:true}).dispatchEvent('click');
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_add_member_note').length,pendingNoteCalls,'queued click cannot duplicate note');
+  await page.locator('#nav-clubs').click();
+  await page.getByRole('button',{name:'배콕 배드민턴 클럽 자세히',exact:true}).waitFor();
+  await page.evaluate(()=>{testState.noteMode='normal';testState.pendingNote();});
+  await page.waitForTimeout(60);
+  assert.equal(await page.getByRole('heading',{name:'김배콕',exact:true}).count(),0,'completed old save cannot reopen member detail');
+  await page.locator('#nav-members').click();
+  await page.getByRole('button',{name:'김배콕 자세히',exact:true}).click();
+  await page.getByRole('heading',{name:'김배콕',exact:true}).waitFor();
+  await page.getByRole('button',{name:'배콕 배드민턴 클럽',exact:true}).click();
+  await page.getByRole('heading',{name:'배콕 배드민턴 클럽',exact:true}).waitFor();
+  await page.getByRole('button',{name:'← 목록으로',exact:true}).click();
+  await page.getByRole('heading',{name:'김배콕',exact:true}).waitFor();
+  await page.getByRole('button',{name:'← 목록으로',exact:true}).click();
+  await page.getByText('개인정보 보호를 위해 연락처·생년월일은 표시하지 않아요.',{exact:true}).waitFor();
+  // 동호회 상세·운영진 변경
+  await page.locator('#nav-clubs').click();
+  await page.getByRole('button',{name:'배콕 배드민턴 클럽 자세히',exact:true}).click();
+  await page.getByRole('heading',{name:'회장·운영진',exact:true}).waitFor();
+  await page.getByText('회장(김배콕)이 30일 넘게 앱을 열지 않았어요.',{exact:true}).waitFor();
+  await page.getByText('앱 회원 3명 · 미가입 1명 · 가입 대기 2명 · 나간 회원 1명',{exact:true}).waitFor();
+  assert.equal(await page.locator('tr',{hasText:'미가입 최씨'}).getByRole('button').count(),0,'offline members cannot be promoted');
+  await page.getByLabel('회원 이름으로 찾기',{exact:true}).fill('박');
+  assert.equal(await page.locator('.club-member-table').nth(1).locator('tbody tr').count(),1,'name filter');
+  await page.locator('tr',{hasText:'박회원'}).getByRole('button',{name:'회장으로',exact:true}).click();
+  const rolePanel=page.getByRole('region',{name:'운영진 변경 확인',exact:true});
+  await rolePanel.getByText('지금 회장 김배콕 님은 운영진으로 남아요.',{exact:true}).waitFor();
+  await rolePanel.getByText('회원에게 알림은 가지 않아요.',{exact:false}).waitFor();
+  await rolePanel.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await rolePanel.getByText('변경 사유를 1~500자로 입력해 주세요.',{exact:true}).waitFor();
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_set_club_role_checked').length,0,'reason required before mutation');
+  await page.getByLabel('운영진 변경 사유',{exact:true}).fill(' DM 요청 확인 ');
+  await rolePanel.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.getByText('박회원 님을 회장으로 정했어요.',{exact:true}).waitFor();
+  const checkedArgs=(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_set_club_role_checked').at(-1).args;
+  assert.deepEqual(checkedArgs,{p_club_member_id:'cm3',p_action:'make_president',p_reason:'DM 요청 확인',p_expected_state:{target:{club_member_id:'cm3',member_id:'m3',role:'member',officer_title:null},operators:[{club_member_id:'cm1',member_id:'m1',role:'operator',officer_title:'회장'},{club_member_id:'cm2',member_id:'m2',role:'operator',officer_title:'총무'}]}});
+  assert.equal(await page.getByLabel('회원 이름으로 찾기',{exact:true}).inputValue(),'박','filter survives role change refresh');
+  const roleCalls=async()=>(await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_set_club_role_checked').length;
+  const before=await roleCalls();
+  await page.locator('tr',{hasText:'이총무'}).getByRole('button',{name:'운영진 해제',exact:true}).click();
+  await page.getByRole('button',{name:'변경 취소',exact:true}).click();
+  await page.waitForTimeout(100);
+  assert.equal(await roleCalls(),before,'cancelled confirm sends nothing');
+  await page.evaluate(()=>testState.roleMode='last');
+  await page.locator('tr',{hasText:'이총무'}).getByRole('button',{name:'운영진 해제',exact:true}).click();
+  await page.getByLabel('운영진 변경 사유',{exact:true}).fill('요청 확인');
+  await page.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.getByText('마지막 운영진은 해제할 수 없어요.',{exact:false}).waitFor();
+  assert.equal(await page.locator('tr',{hasText:'이총무'}).getByRole('button',{name:'운영진 해제',exact:true}).isEnabled(),true,'buttons come back after a refused change');
+  await page.evaluate(()=>testState.roleMode='normal');
+  await page.getByText('관리자 운영진 변경 기록',{exact:true}).waitFor();
+  await page.getByText('회원 → 운영진 · 총무',{exact:true}).waitFor();
+  await page.getByText('<b>요청 확인</b>',{exact:true}).waitFor();
+  assert.equal(await page.locator('.detail-body b:has-text("요청 확인")').count(),0,'audit reasons are plain text');
+  await page.evaluate(()=>testState.roleMode='throw');
+  await page.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.getByText('처리하지 못했어요.',{exact:false}).waitFor();
+  assert.equal(await page.getByLabel('운영진 변경 사유',{exact:true}).inputValue(),'요청 확인','role reason kept after network error');
+  assert.equal(await page.getByRole('button',{name:'변경 적용',exact:true}).isEnabled(),true);
+  await page.evaluate(()=>testState.roleMode='stale');
+  await page.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.getByText('확인하는 동안 대상이나 운영진 구성이 바뀌었어요.',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'변경 적용',exact:true}).isEnabled(),false);
+  await page.getByLabel('회원 이름으로 찾기',{exact:true}).fill('박');
+  assert.equal(await page.locator('tr',{hasText:'박회원'}).getByRole('button',{name:'회장으로',exact:true}).isEnabled(),false,'filter rerender cannot bypass stale-state lock');
+  await page.evaluate(()=>testState.roleMode='missing');
+  await page.getByRole('button',{name:'현재 역할 새로 불러오기',exact:true}).click();
+  await page.locator('tr',{hasText:'박회원'}).getByRole('button',{name:'운영진으로',exact:true}).click();
+  await page.getByLabel('운영진 변경 사유',{exact:true}).fill('서버 기능 확인');
+  await page.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.getByText('운영진 변경 확인 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).waitFor();
+  assert.equal((await page.evaluate(()=>testState.calls)).filter(c=>c.name==='admin_set_club_role').length,0,'missing checked API must not bypass guard through old API');
+  await page.evaluate(()=>testState.roleMode='normal');
+  await page.getByRole('button',{name:'변경 취소',exact:true}).click();
+  await page.screenshot({path:path.join(shots,'club-detail-desktop.png'),fullPage:true});
+  // More than 200 same-name members can all be inspected, with location preserved.
+  await page.evaluate(()=>testState.detailMode='large');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByRole('heading',{name:'회원 205명',exact:true}).waitFor();
+  await page.getByLabel('회원 이름으로 찾기',{exact:true}).fill('동명이인');
+  await page.getByText('1–50 / 검색 결과 205명',{exact:true}).waitFor();
+  for(let i=0;i<4;i++) await page.getByRole('button',{name:'동호회 회원 다음 페이지',exact:true}).click();
+  await page.getByText('201–205 / 검색 결과 205명',{exact:true}).waitFor();
+  assert.equal(await page.locator('.club-member-table').nth(1).locator('tbody tr').count(),5);
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('201–205 / 검색 결과 205명',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('회원 이름으로 찾기',{exact:true}).inputValue(),'동명이인');
+  await page.getByLabel('회원 앱 가입 여부',{exact:true}).selectOption('app');
+  await page.getByText('1–50 / 검색 결과 102명',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'동호회 회원 다음 페이지',exact:true}).click();
+  await page.getByText('51–100 / 검색 결과 102명',{exact:true}).waitFor();
+  await page.locator('.club-member-table').nth(1).getByRole('button',{name:'회원 상세',exact:true}).first().click();
+  await page.getByRole('heading',{name:'김배콕',exact:true}).waitFor();
+  await page.getByRole('button',{name:'← 목록으로',exact:true}).click();
+  await page.getByText('51–100 / 검색 결과 102명',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('회원 앱 가입 여부',{exact:true}).inputValue(),'app');
+  await page.getByLabel('회원 앱 가입 여부',{exact:true}).selectOption('offline');
+  await page.getByText('1–50 / 검색 결과 103명',{exact:true}).waitFor();
+  assert.equal(await page.locator('.club-member-table').nth(1).getByRole('button').count(),0,'offline filter has no privilege actions');
+  // A role request that completes after navigation must not restore the old detail page.
+  await page.evaluate(()=>{testState.roleMode='delay';testState.detailMode='normal';});
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.locator('tr',{hasText:'이총무'}).getByRole('button',{name:'운영진 해제',exact:true}).click();
+  await page.getByLabel('운영진 변경 사유',{exact:true}).fill('운영진 요청 확인');
+  await page.getByRole('button',{name:'변경 적용',exact:true}).click();
+  await page.waitForFunction(()=>typeof testState.pendingRole==='function');
+  const rolePendingCount=await roleCalls();
+  await page.getByRole('button',{name:'변경 적용',exact:true}).dispatchEvent('click');
+  assert.equal(await roleCalls(),rolePendingCount,'queued role apply is deduplicated');
+  await page.locator('#nav-members').click();
+  await page.evaluate(()=>{testState.roleMode='normal';testState.pendingRole();});
+  await page.waitForTimeout(60);
+  assert.equal(await page.getByRole('heading',{name:'회장·운영진',exact:true}).count(),0,'completed role request cannot reopen previous club');
+  await page.locator('#nav-clubs').click();
+  await page.getByRole('button',{name:'배콕 배드민턴 클럽 자세히',exact:true}).click();
+  await page.getByRole('heading',{name:'회장·운영진',exact:true}).waitFor();
+  await page.evaluate(()=>testState.detailMode='no-activity');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('회장(김배콕)의 앱 접속 기록이 없어요.',{exact:true}).waitFor();
+  assert.equal(await page.getByText('회장(김배콕)이 30일 넘게 앱을 열지 않았어요.',{exact:true}).count(),0,'unknown activity is distinct from inactivity');
+  await page.evaluate(()=>testState.detailMode='normal');
+  await page.evaluate(()=>testState.detailMode='missing');
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByText('동호회 상세 기능이 서버에 아직 반영되지 않았어요.',{exact:false}).waitFor();
+  await page.evaluate(()=>testState.detailMode='normal');
   await page.locator('#nav-events').click();
   await page.locator('#event-names').fill('충족이름\n미충족이름, 없는이름\n충족이름\n동명이인');
   await page.getByRole('button',{name:'조건 확인',exact:true}).click();
@@ -472,11 +780,43 @@ window.supabase = { createClient: () => ({
    await page.screenshot({path:path.join(shots,'dashboard-'+width+'.png'),fullPage:true});
   }
   await page.setViewportSize({width:390,height:844});
-  for (const id of ['usage','reports','members','deletions','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server','errors']) {
+  for (const id of ['usage','retention','reports','members','deletions','clubs','notices','tournaments','news','notif_kinds','notif_send','appstatus','ads','reviewer','server','errors']) {
    await page.getByRole('button',{name:'메뉴',exact:true}).click();
    await page.locator('#nav-'+id).click(); await page.waitForTimeout(80);
    assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'mobile overflow: '+id);
    if(id==='deletions') await page.screenshot({path:path.join(shots,'deletions-mobile.png'),fullPage:true});
+   if(id==='retention') {
+    await page.locator('.funnel-step').first().waitFor();
+    await page.locator('.ret-chart-button').last().tap();
+    await page.getByText('2026-12-10 · 5명 · 오늘 집계 중',{exact:true}).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'mobile overflow: retention');
+    await page.screenshot({path:path.join(shots,'retention-mobile.png'),fullPage:true});
+    await page.setViewportSize({width:320,height:844});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'320px retention overflow');
+    await page.screenshot({path:path.join(shots,'retention-320.png'),fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+   }
+   if(id==='members'||id==='clubs') {
+    await page.getByRole('button',{name:(id==='members'?'김배콕':'배콕 배드민턴 클럽')+' 자세히',exact:true}).click();
+    await page.getByRole('heading',{name:id==='members'?'김배콕':'배콕 배드민턴 클럽',exact:true}).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth),'mobile overflow: '+id+' detail');
+    await page.screenshot({path:path.join(shots,(id==='members'?'member':'club')+'-detail-mobile.png'),fullPage:true});
+    if(id==='clubs') {
+     await page.locator('tr',{hasText:'박회원'}).getByRole('button',{name:'회장으로',exact:true}).click();
+     await page.getByLabel('운영진 변경 사유',{exact:true}).fill('DM 요청과 변경 대상 확인');
+     const confirm=page.getByRole('region',{name:'운영진 변경 확인',exact:true});
+     await confirm.getByText('회원에게 알림은 가지 않아요.',{exact:false}).waitFor();
+     await confirm.screenshot({path:path.join(shots,'role-confirm-mobile.png')});
+     await page.setViewportSize({width:320,height:844});
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'320px role confirmation overflow');
+     await confirm.screenshot({path:path.join(shots,'role-confirm-320.png')});
+     await page.emulateMedia({colorScheme:'dark'});
+     await confirm.screenshot({path:path.join(shots,'role-confirm-dark.png')});
+     await page.emulateMedia({colorScheme:'light'});
+     await page.setViewportSize({width:390,height:844});
+     await page.getByRole('button',{name:'변경 취소',exact:true}).click();
+    }
+   }
    if(id==='errors') {
     await page.locator('.error-source').first().waitFor();
     const errorCard=page.locator('.error-table tbody tr').first();
@@ -515,6 +855,6 @@ window.supabase = { createClient: () => ({
   await page.getByRole('heading',{name:'운영자 로그인'}).waitFor();
   assert.deepEqual(await page.evaluate(() => cspErrors),[],'actual CSP must permit fonts, styles, logo and scripts');
   assert.deepEqual(blocked,[],'no external requests'); assert.deepEqual(errors,[],'no browser errors');
-  console.log('PASS: login/logout, logo, 18 admin pages, server error log diagnostics/clipboard fallback/mobile cards/no-health-claims/badge/source cards/filter/paging/race/retention/text safety/missing API/empty, feature usage period/chart/metric pick/sorting/CSV/touch-keyboard/definitions/stale response/missing API/empty, deletion stats/period/pagination/empty/missing API/text safety, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
+  console.log('PASS: login/logout, logo, 19 admin pages, retention observation states/denominators/CSV/touch-keyboard/independent retries/funnel transitions/period/stale response/missing API, member detail checks/notes/text safety/club link/back, club detail warnings/filter/role change confirm/cancel/refusal/missing API, server error log diagnostics/clipboard fallback/mobile cards/no-health-claims/badge/source cards/filter/paging/race/retention/text safety/missing API/empty, feature usage period/chart/metric pick/sorting/CSV/touch-keyboard/definitions/stale response/missing API/empty, deletion stats/period/pagination/empty/missing API/text safety, search, desktop/tablet/mobile layouts, collapsible menu, dark mode, server error, refresh/empty state, CSP.');
  } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exit(1);});

@@ -174,7 +174,7 @@
 
   // ---- 관리 화면 틀: 왼쪽 메뉴 + 위 제목줄 + 본문(2026-12-03). 메뉴를 더하려면 NAV에 한 줄만 더한다.
   var NAV = [
-    { group: "현황", items: [["dashboard", "현황판"], ["usage", "이용 현황"]] },
+    { group: "현황", items: [["dashboard", "현황판"], ["usage", "이용 현황"], ["retention", "재방문·전환"]] },
     { group: "처리", items: [["reports", "신고"], ["members", "가입자"], ["deletions", "탈퇴 현황"], ["clubs", "동호회"], ["events", "이벤트 확인"], ["draw", "이벤트 추첨"]] },
     { group: "콘텐츠", items: [["notices", "공지"], ["tournaments", "대회 일정"], ["news", "뉴스"]] },
     { group: "알림", items: [["notif_kinds", "알림 문구"], ["notif_send", "수동 발송"]] },
@@ -188,7 +188,7 @@
   }
 
   var PAGE_HINTS = {
-    dashboard: "배콕의 오늘을 한눈에 확인하세요.", usage: "기능별로 회원이 얼마나 쓰고 있는지 기간별로 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
+    dashboard: "배콕의 오늘을 한눈에 확인하세요.", usage: "기능별로 회원이 얼마나 쓰고 있는지 기간별로 확인하세요.", retention: "회원이 다시 앱을 여는지, 가입 후 어느 단계에서 멈추는지 확인하세요.", reports: "접수된 내용을 확인하고 필요한 조치를 진행하세요.",
     deletions: "탈퇴 대기 회원과 월별 탈퇴 사유·의견을 확인하세요.",
     members: "가입 현황과 회원의 이용 상태를 관리하세요.", clubs: "동호회 활동과 공개 상태를 확인하세요.",
     events: "출시 이벤트 참여자가 경기 조건을 채웠는지 프로필 이름으로 확인하세요.",
@@ -202,6 +202,7 @@
   var ICON_PATHS = {
     dashboard: ["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"],
     usage: ["M3 21h18 M7 17v-6 M12 17V5 M17 17v-9"],
+    retention: ["M3 4h18l-7 8v6l-4 2v-8L3 4Z"],
     reports: ["M12 3 2 21h20L12 3Z", "M12 9v5 M12 17h.01"],
     members: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-3.87", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 3.13a4 4 0 0 1 0 7.75"],
     deletions: ["M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M17 9h6"],
@@ -262,6 +263,7 @@
     updateBadges();
     if (tab === "dashboard") renderDashboard(content);
     else if (tab === "usage") renderUsage(content);
+    else if (tab === "retention") renderRetention(content);
     else if (tab === "reports") renderReports(content, "pending");
     else if (tab === "deletions") renderDeletions(content);
     else if (tab === "clubs") renderClubs(content);
@@ -3034,10 +3036,14 @@
         var state = !m.suspension ? "정상" : (m.suspension.kind === "permanent" ? "영구 정지" : "정지 ~" + formatDate(m.suspension.until).slice(0, 10));
         return [m.name, m.nickname || "-", formatDate(m.created_at), providers || "-", String(m.club_count), formatDate(m.last_visit_at), state];
       },
+      // (Updated: 2026-12-10) 자세히 → 회원 상세(문의 대응용). 정지·해제 버튼은 그대로 둔다.
       action: function (m, showPanel, reload) {
-        return el("button", { type: "button", class: "ghost", text: m.suspension ? "해제" : "정지", onclick: function () {
-          showPanel(suspensionPanel(m.id, m.name, m.suspension, function () { updateBadges(); reload(); }));
-        } });
+        return el("div", { class: "row list-actions" }, [
+          el("button", { type: "button", class: "ghost small", text: "자세히", "aria-label": m.name + " 자세히", onclick: function () { renderMemberDetail(content, m.id, function () { renderMembers(content); }); } }),
+          el("button", { type: "button", class: "ghost small", text: m.suspension ? "해제" : "정지", onclick: function () {
+            showPanel(suspensionPanel(m.id, m.name, m.suspension, function () { updateBadges(); reload(); }));
+          } })
+        ]);
       },
     });
   }
@@ -3081,12 +3087,522 @@
         return [c.name, c.region || "-", c.president || "-", String(c.member_count), c.hidden ? "숨김" : (c.is_public ? "공개" : "비공개"),
           c.join_approval_required ? "필요" : "자동", formatDate(c.last_activity_at), formatDate(c.created_at)];
       },
+      // (Updated: 2026-12-10) 자세히 → 동호회 상세(운영진 변경). 숨기기 버튼은 그대로 둔다.
       action: function (c, showPanel, reload) {
-        return el("button", { type: "button", class: "ghost", text: c.hidden ? "숨김 해제" : "숨기기", onclick: function () {
-          showPanel(clubHidePanel(c, function () { updateBadges(); reload(); }));
-        } });
+        return el("div", { class: "row list-actions" }, [
+          el("button", { type: "button", class: "ghost small", text: "자세히", "aria-label": c.name + " 자세히", onclick: function () { renderClubDetail(content, c.id, function () { renderClubs(content); }); } }),
+          el("button", { type: "button", class: "ghost small", text: c.hidden ? "숨김 해제" : "숨기기", onclick: function () {
+            showPanel(clubHidePanel(c, function () { updateBadges(); reload(); }));
+          } })
+        ]);
       },
     });
+  }
+
+  // ---- 재방문·전환(2026-12-10, SPEC-045). 서버 admin_get_retention / admin_get_funnel을 쓴다.
+  // 앱을 연 날은 2026-12-10부터 서버가 하루 한 줄씩 남긴다. 그전 날·주는 0이 아니라 "기록 전"으로 보인다.
+  var FUNNEL_STEPS = {
+    signup: ["가입", "기간 안에 가입한 회원"],
+    joined: ["함께 칠 곳 찾기", "동호회에 가입(만든 사람 포함)했거나 매치룸에 들어감"],
+    played: ["경기 배정", "대진표에 이름이 들어감(동호회 경기·매치룸)"],
+    finished: ["결과가 있는 경기 참여", "참여한 게임에 결과가 있음 · 본인이 입력했는지는 구분하지 않음"]
+  };
+  var retentionRequest = 0;
+  function retentionError(error) {
+    if (/PGRST202|42883/.test(String(error && error.code)) || /Could not find the function|does not exist/i.test(String(error && error.message)))
+      return "재방문·전환 조회 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 새로고침해 주세요.";
+    return friendly(error);
+  }
+  function shortDay(value) { var p = String(value).split("-"); return p[1] + "." + p[2]; }
+  function addDays(value, n) { var p = String(value).split("-").map(Number); var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)); return d.toISOString().slice(0, 10); }
+  function percent(part, whole) { return whole > 0 ? Math.round(part / whole * 1000) / 10 : 0; }
+  // 관측 중/부분 기록·퍼널 표본/분모를 구분하고 패널별 재조회와 CSV를 제공한다. (Updated: 2026-12-10, TASK-212)
+  function renderRetention(content, funnelDays) {
+    funnelDays = funnelDays === undefined ? 30 : funnelDays;
+    var current = ++retentionRequest;
+    var funnelRequest = 0;
+    content.textContent = "";
+    content.appendChild(el("div", { class: "list-toolbar" }, [
+      el("button", { type: "button", class: "ghost small", text: "새로고침", onclick: function () { renderRetention(content, funnelDays); } })
+    ]));
+    var activeBox = el("div", {}, [el("p", { class: "sub", role: "status", text: "불러오는 중…" })]);
+    var funnelPanel = el("section", { class: "card dashboard-panel retention-panel" });
+    var cohortBox = el("div");
+    content.appendChild(activeBox); content.appendChild(funnelPanel); content.appendChild(cohortBox);
+    loadRetention(); loadFunnel();
+
+    async function loadRetention() {
+      var result;
+      try { result = await sb.rpc("admin_get_retention", { p_weeks: 8 }); } catch (error) { result = { error: error }; }
+      if (!activeBox.isConnected || current !== retentionRequest) return;
+      activeBox.textContent = ""; cohortBox.textContent = "";
+      var d = result.data;
+      if (result.error || !d || !d.active || !Array.isArray(d.daily) || !Array.isArray(d.cohorts)) {
+        activeBox.appendChild(message(retentionError(result.error)));
+        activeBox.appendChild(el("button", { type: "button", class: "ghost small", text: "재방문 다시 불러오기", onclick: loadRetention }));
+        return;
+      }
+      activeBox.appendChild(el("p", { class: "msg info", text: "앱을 연 날은 " + d.tracking_since.replace(/-/g, ".") + "부터 기록해요. 그전 날짜는 '기록 전'으로 보여요. 심사관 계정은 빼요." }));
+      activeBox.appendChild(el("p", { class: "sub", text: "한국 시간 " + (d.as_of ? kstLabel(d.as_of) : d.today) + " 기준 · 오늘은 집계 중이에요. 최근 7일 기록 범위 " + (d.coverage && d.coverage.d7_from || (addDays(d.today, -6) < d.tracking_since ? d.tracking_since : addDays(d.today, -6))) + " ~ " + d.today + " · 최근 30일 기록 범위 " + (d.coverage && d.coverage.d30_from || (addDays(d.today, -29) < d.tracking_since ? d.tracking_since : addDays(d.today, -29))) + " ~ " + d.today }));
+      var stats = el("div", { class: "stats usage-stats" });
+      [["오늘 앱을 연 회원", d.active.d1, "한국 시간 오늘"], ["최근 7일", d.active.d7, "7일 안에 한 번이라도 연 회원"], ["최근 30일", d.active.d30, "30일 안에 한 번이라도 연 회원"]].forEach(function (x) {
+        stats.appendChild(el("div", { class: "card stat usage-stat" }, [el("span", { text: x[0] }), el("b", { text: Number(x[1]).toLocaleString("ko-KR") + "명" }), el("span", { text: x[2] })]));
+      });
+      activeBox.appendChild(stats);
+      var chartPanel = el("section", { class: "card dashboard-panel retention-panel" }, [panelHeading("일별 앱을 연 회원", "최근 30일. 같은 날 여러 번 열어도 한 명으로 세요.")]);
+      var maximum = Math.max.apply(null, [1].concat(d.daily.map(function (x) { return Number(x.active || 0); })));
+      var chart = el("ol", { class: "ret-chart", "aria-label": "일별 앱을 연 회원 수" });
+      var dayDetail = el("p", { class: "usage-day-detail", role: "status", "aria-live": "polite" }), dayButtons = [];
+      function selectDay(index) {
+        var day = d.daily[index];
+        dayButtons.forEach(function (button, i) { button.setAttribute("aria-pressed", String(i === index)); button.tabIndex = i === index ? 0 : -1; });
+        dayDetail.textContent = day.day + " · " + (day.active == null ? "기록 전" : day.active + "명") + (day.day === d.today ? " · 오늘 집계 중" : "");
+      }
+      d.daily.forEach(function (x, i) {
+        var tracked = x.active !== null && x.active !== undefined;
+        var label = shortDay(x.day) + " " + (tracked ? x.active + "명" : "기록 전");
+        var button = el("button", { type: "button", class: "ret-chart-button", title: label, "aria-label": x.day + " " + (tracked ? x.active + "명" : "기록 전"), onclick: function () { selectDay(i); }, onkeydown: function (event) {
+          var index = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(d.daily.length - 1, i + 1), Home: 0, End: d.daily.length - 1 }[event.key];
+          if (index === undefined) return;
+          event.preventDefault(); selectDay(index); dayButtons[index].focus();
+        } }, [
+          el("span", { class: "ret-chart-count", "aria-hidden": "true", text: tracked && Number(x.active) > 0 ? String(x.active) : "" }),
+          el("span", { class: "ret-chart-track", "aria-hidden": "true" }, [tracked ? el("span", { class: "ret-chart-fill", style: "height:" + Number(x.active) / maximum * 100 + "%" }) : null]),
+          el("span", { class: "ret-chart-day", "aria-hidden": "true", text: i % 5 === 0 || i === d.daily.length - 1 ? shortDay(x.day) : "" })
+        ]);
+        dayButtons.push(button);
+        chart.appendChild(el("li", { class: tracked ? null : "untracked", "aria-label": label }, [button]));
+      });
+      var chartWrap = el("div", { class: "ret-chart-wrap", tabindex: "0", role: "region", "aria-label": "일별 차트, 가로로 스크롤" }, [chart]);
+      chartPanel.appendChild(chartWrap);
+      chartPanel.appendChild(dayDetail);
+      chartPanel.appendChild(el("p", { class: "sub", text: "막대를 누르면 날짜와 수치를 확인할 수 있어요. 키보드는 좌우 방향키로 이동하세요." }));
+      if (d.daily.length) selectDay(d.daily.length - 1);
+      activeBox.appendChild(chartPanel);
+      chartWrap.scrollLeft = chartWrap.scrollWidth;
+
+      var cohortPanel = el("section", { class: "card dashboard-panel retention-panel" }, [panelHeading("가입 주별 재방문율",
+        "그 주(월~일)에 가입한 회원 중 N주 뒤 그 주에 앱을 한 번이라도 연 비율이에요. 예: 12.01 주 가입 10명 중 3명이 다음 주에 열었다면 '1주 뒤 30%'.")]);
+      var weeks = 8;
+      var head = el("tr", {}, [el("th", { scope: "col", text: "가입 주" }), el("th", { scope: "col", text: "가입" })].concat(
+        Array.from({ length: weeks }, function (_, k) { return el("th", { scope: "col", text: (k + 1) + "주 뒤" }); })));
+      var rows = d.cohorts.map(function (c) {
+        var cells = [el("th", { scope: "row", text: shortDay(c.week_start) + "~" + shortDay(addDays(c.week_start, 6)) }), el("td", { text: c.size + "명" })];
+        for (var k = 1; k <= weeks; k++) {
+          var w = (c.weeks || []).find(function (x) { return Number(x.k) === k; });
+          if (!w) { cells.push(el("td", { class: "ret-cell future", text: "대기", title: "아직 시작하지 않은 관측 주예요." })); continue; }
+          if (!w.tracked) { cells.push(el("td", { class: "ret-cell untracked", text: "기록 전" })); continue; }
+          if (!c.size) { cells.push(el("td", { class: "ret-cell", text: "가입자 없음" })); continue; }
+          var rate = percent(Number(w.active), Number(c.size));
+          var start = addDays(c.week_start, 7 * k), end = addDays(start, 6), ongoing = end >= d.today;
+          cells.push(el("td", { class: "ret-cell" + (ongoing ? " ongoing" : ""), title: start + " ~ " + end + " · 관측 " + (start < d.tracking_since ? d.tracking_since : start) + " ~ " + (end > d.today ? d.today : end) + " · " + w.active + "/" + c.size + "명" + (w.partial ? " · 부분 기록" : "") + (ongoing ? " · 집계 중" : " · 관측 주 종료"), style: "background-color:rgba(35,108,229," + (0.06 + rate / 100 * 0.5).toFixed(3) + ")" }, [
+            el("b", { text: rate + "%" + (w.partial ? "*" : "") }), el("span", { class: "sub", text: w.active + "/" + c.size + "명" }), el("span", { class: "sub ret-cell-state", text: (ongoing ? "집계 중" : "관측 주 종료") + (w.partial ? " · 부분 기록" : "") })
+          ]));
+        }
+        return el("tr", {}, cells);
+      });
+      cohortPanel.appendChild(el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "가입 주별 재방문율 표" }, [el("table", { class: "ret-table" }, [el("thead", {}, [head]), el("tbody", {}, rows)])]));
+      cohortPanel.appendChild(el("p", { class: "sub ret-note", text: "집계 중인 주는 완료된 주와 직접 비교하지 마세요. *는 주 중간부터 기록돼 실제보다 낮을 수 있다는 뜻이에요. 대기는 아직 오지 않은 주예요. 가입자가 적으면 한두 명으로도 비율이 크게 바뀌어요. 계정 삭제로 과거 가입자 수와 비율도 달라질 수 있어요. 좁은 화면에서는 표를 좌우로 밀어 보세요." }));
+      var exportFeedback = el("p", { class: "sub", role: "status" });
+      // 미기록은 빈 숫자 칸과 상태로 저장하여 0명/0%와 구분한다. (Created: 2026-12-10)
+      function exportRetention(kind) {
+        try {
+          var rows;
+          if (kind === "daily") {
+            rows = [["날짜(KST)", "앱을 연 회원 수", "관측 상태", "기록 시작일", "조회 시각(ISO)"]].concat(d.daily.map(function (day) { return [day.day, day.active == null ? "" : Number(day.active), day.active == null ? "기록 전" : day.day === d.today ? "집계 중" : "관측일 종료", d.tracking_since, d.as_of || ""]; }));
+          } else {
+            rows = [["가입 주 시작일(KST)", "가입 회원 수", "N주 뒤", "관측 시작일", "관측 종료일", "실제 기록 시작일", "실제 기록 종료일", "재방문 회원 수", "재방문율(%)", "관측 상태", "부분 기록", "기록 시작일", "조회 시각(ISO)"]];
+            d.cohorts.forEach(function (cohort) {
+              for (var k = 1; k <= weeks; k++) {
+                var week = (cohort.weeks || []).find(function (w) { return Number(w.k) === k; });
+                var start = addDays(cohort.week_start, 7 * k), end = addDays(start, 6), tracked = week && week.tracked;
+                rows.push([cohort.week_start, Number(cohort.size), k, start, end, tracked ? (start < d.tracking_since ? d.tracking_since : start) : "", tracked ? (end > d.today ? d.today : end) : "", tracked && cohort.size ? Number(week.active) : "", tracked && cohort.size ? percent(Number(week.active), Number(cohort.size)) : "", !week ? "대기" : !tracked ? "기록 전" : !cohort.size ? "가입자 없음" : end >= d.today ? "집계 중" : "관측 주 종료", tracked ? (week.partial ? "예" : "아니오") : "", d.tracking_since, d.as_of || ""]);
+              }
+            });
+          }
+          downloadUsageCsv("baekok-retention-" + kind + "-" + d.today + ".csv", rows);
+          exportFeedback.textContent = "CSV 다운로드를 시작했어요. 진행 중·미기록 상태를 함께 확인해 주세요.";
+        } catch (_) { exportFeedback.textContent = "CSV를 저장하지 못했어요. 다시 시도해 주세요."; }
+      }
+      cohortPanel.appendChild(el("div", { class: "row ret-export-controls" }, [el("button", { type: "button", class: "ghost small", text: "일별 접속 CSV", onclick: function () { exportRetention("daily"); } }), el("button", { type: "button", class: "ghost small", text: "재방문율 CSV", onclick: function () { exportRetention("cohorts"); } })]));
+      cohortPanel.appendChild(exportFeedback);
+      cohortBox.appendChild(cohortPanel);
+    }
+
+    async function loadFunnel() {
+      var request = ++funnelRequest;
+      funnelPanel.textContent = "";
+      var period = el("select", { "aria-label": "전환 가입 기간" }, [[7, "최근 7일 가입"], [30, "최근 30일 가입"], [90, "최근 90일 가입"], [null, "전체 가입자"]].map(function (o) {
+        return el("option", { value: o[0] === null ? "all" : o[0], selected: o[0] === funnelDays, text: o[1] });
+      }));
+      period.addEventListener("change", function () { funnelDays = period.value === "all" ? null : Number(period.value); loadFunnel(); });
+      funnelPanel.appendChild(panelHeading("가입 후 단계별 전환", "선택 기간에 가입한 회원의 누적 도달 현황이에요. 단계별 조건을 모두 충족한 회원만 다음 단계에 세요.", period));
+      var box = el("div", {}, [el("p", { class: "sub", role: "status", text: "불러오는 중…" })]);
+      funnelPanel.appendChild(box);
+      var result;
+      try { result = await sb.rpc("admin_get_funnel", { p_days: funnelDays }); } catch (error) { result = { error: error }; }
+      if (!box.isConnected || current !== retentionRequest || request !== funnelRequest) return;
+      box.textContent = "";
+      var d = result.data;
+      if (result.error || !d || !Array.isArray(d.steps)) { box.appendChild(message(retentionError(result.error))); box.appendChild(el("button", { type: "button", class: "ghost small", text: "퍼널 다시 불러오기", onclick: loadFunnel })); return; }
+      var from = d.from || (funnelDays == null ? "전체" : addDays(d.to, -(funnelDays - 1)));
+      box.appendChild(el("p", { class: "sub funnel-period", text: "가입 기준 " + from + " ~ " + d.to + " (한국 시간) · 도달 여부는 현재까지 남은 기록 기준" }));
+      var first = Number((d.steps[0] || {}).count || 0);
+      var list = el("ol", { class: "funnel" });
+      d.steps.forEach(function (step, i) {
+        var info = FUNNEL_STEPS[step.key] || [step.key, ""];
+        var count = Number(step.count || 0), prev = i ? Number(d.steps[i - 1].count || 0) : count;
+        list.appendChild(el("li", { class: "funnel-step" }, [
+          el("div", { class: "funnel-label" }, [el("b", { text: (i + 1) + ". " + info[0] }), el("span", { class: "sub", text: info[1] })]),
+          el("div", { class: "funnel-bar", "aria-hidden": "true" }, [el("span", { style: "width:" + (first ? Math.max(count ? 2 : 0, count / first * 100) : 0) + "%" })]),
+          el("div", { class: "funnel-numbers" }, [el("b", { text: count.toLocaleString("ko-KR") + "명" }), el("span", { class: "sub", text: i ? "가입자 대비 " + (first ? percent(count, first) + "%" : "계산 불가") + " · 이전 단계 대비 " + (prev ? percent(count, prev) + "%" : "계산 불가") + " · 아직 미도달 " + (prev - count) + "명" : "기준" })])
+        ]));
+      });
+      box.appendChild(list);
+      if (!first) box.appendChild(el("p", { class: "sub", text: "선택한 기간에 가입한 회원이 없어 전환율을 계산할 수 없어요." }));
+      if (d.recent_signups_7d != null) box.appendChild(el("p", { class: "sub", text: "선택 가입자 " + first + "명 중 최근 7일 가입 " + d.recent_signups_7d + "명 · 관찰 시간이 서로 달라요." }));
+      if (d.joined_detail) box.appendChild(el("p", { class: "sub", text: "함께 칠 곳 찾기 내역: 동호회 가입 " + d.joined_detail.club + "명 · 매치룸 참여 " + d.joined_detail.room + "명 (둘 다 한 사람은 양쪽에 세요)" }));
+      if (d.joined_detail && d.joined_detail.both != null) box.appendChild(el("p", { class: "sub", text: "동호회·매치룸 모두 참여한 회원 " + d.joined_detail.both + "명 · 두 내역을 더하면 이만큼 중복돼요." }));
+      box.appendChild(el("p", { class: "sub", text: "아직 미도달은 이탈 확정이 아니에요. 최근 가입자는 관찰 시간이 짧아요. 단계 행동의 시간 순서나 가입 후 고정 기간 내 전환율을 측정한 것은 아니며, 계정·참여 기록이 삭제되면 수치도 달라져요. 심사관 계정은 빼요." }));
+      var csvFeedback = el("p", { class: "sub", role: "status" });
+      box.appendChild(el("button", { type: "button", class: "ghost small", text: "퍼널 CSV", onclick: function () {
+        try {
+          var rows = [["가입 시작일(KST)", "가입 종료일(KST)", "단계", "도달 회원 수", "가입자 수", "가입자 대비(%)", "이전 단계 대비(%)", "이전 단계 중 아직 미도달", "집계 기준", "조회 시각(ISO)", "선택 가입자 중 최근 7일 가입", "동호회·매치룸 중복 참여"]].concat(d.steps.map(function (step, i) {
+            var count = Number(step.count), prev = i ? Number(d.steps[i - 1].count) : first;
+            return [from, d.to, (FUNNEL_STEPS[step.key] || [step.key])[0], count, first, first ? percent(count, first) : "", i && prev ? percent(count, prev) : "", i ? prev - count : "", "현재 남은 기록의 누적 도달 · 행동 시간 순서/고정 기간 전환 아님", d.as_of || "", d.recent_signups_7d == null ? "" : Number(d.recent_signups_7d), d.joined_detail && d.joined_detail.both != null ? Number(d.joined_detail.both) : ""];
+          }));
+          downloadUsageCsv("baekok-funnel-" + (funnelDays == null ? "all" : funnelDays + "d") + "-" + d.to + ".csv", rows);
+          csvFeedback.textContent = "CSV 다운로드를 시작했어요.";
+        } catch (_) { csvFeedback.textContent = "CSV를 저장하지 못했어요. 다시 시도해 주세요."; }
+      } }));
+      box.appendChild(csvFeedback);
+    }
+  }
+
+  // ---- 회원 상세·동호회 상세(2026-12-10, SPEC-045). 문의(DM)가 오면 그 회원·동호회 상태를 한 화면에서 본다.
+  // 서버 admin_get_member_detail / admin_add_member_note / admin_delete_member_note / admin_get_club_detail /
+  // admin_set_club_role을 쓴다. 연락처·생년월일·이메일·기기 토큰은 서버가 돌려주지 않는다. 모든 글자는 textContent로 넣는다.
+  var detailRequest = 0;
+  var PUSH_STATUS = { sent: ["발송 요청 성공", "live"], failed: ["실패", "hidden"], skipped: ["안 보냄", ""], pending: ["대기", "pending"], sending: ["보내는 중", "pending"] };
+  var MEMBER_STATUS = { active: "활동 중", pending: "가입 대기", rejected: "거절됨", left: "나감", kicked: "내보내짐" };
+  var ACTIVITY_LABELS = [["posts", "게시글"], ["comments", "게시글 댓글"], ["session_comments", "경기방 댓글"], ["votes", "출석 투표"],
+    ["games", "끝난 게임"], ["matches_created", "만든 경기·매치룸"], ["lesson_journals", "레슨 일지"], ["tournament_records", "대회 기록"]];
+  var ROLE_ACTIONS = { make_president: "회장으로 지정", make_operator: "운영진으로 지정", make_member: "운영진 해제" };
+  var ROLE_ERRORS = {
+    offline_member: "앱에 가입하지 않은 회원은 운영진·회장이 될 수 없어요.", already_president: "이미 회장이에요.",
+    already_operator: "이미 운영진이에요.", already_member: "이미 일반 회원이에요.", not_active: "지금 동호회에서 활동 중인 회원이 아니에요.",
+    president_protected: "회장은 바로 내릴 수 없어요. 다른 회원을 회장으로 정하면 지금 회장은 운영진이 되고, 그다음 해제할 수 있어요.",
+    last_operator: "마지막 운영진은 해제할 수 없어요. 다른 회원을 먼저 운영진으로 정해 주세요.", not_found: "회원 정보를 찾지 못했어요. 새로고침해 주세요.",
+    stale_state: "확인하는 동안 대상이나 운영진 구성이 바뀌었어요. 새로고침한 뒤 현재 상태를 확인해 주세요.",
+    invalid_reason: "변경 사유를 1~500자로 입력해 주세요."
+  };
+  function detailError(error, what) {
+    if (/PGRST202|42883/.test(String(error && error.code)) || /Could not find the function|does not exist/i.test(String(error && error.message)))
+      return what + " 기능이 서버에 아직 반영되지 않았어요. 서버 업데이트 후 새로고침해 주세요.";
+    if (error && error.hint === "not_found") return "찾지 못했어요. 이미 탈퇴했거나 삭제됐을 수 있어요.";
+    return friendly(error);
+  }
+  function dayLabel(value) { return value ? kstLabel(value).slice(0, 10) : "-"; }
+  function daysAgo(value) { if (!value) return null; return Math.floor((Date.now() - new Date(value).getTime()) / 86400000); }
+  function agoText(value) { var d = daysAgo(value); return d == null ? "기록 없음" : d <= 0 ? "오늘" : d + "일 전"; }
+  function infoList(pairs) {
+    return el("dl", { class: "detail-info" }, pairs.reduce(function (nodes, pair) {
+      nodes.push(el("dt", { text: pair[0] })); nodes.push(el("dd", {}, [typeof pair[1] === "string" ? document.createTextNode(pair[1]) : pair[1]])); return nodes;
+    }, []));
+  }
+  function simpleTable(headers, rows, cls) {
+    return el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": headers.join(" · ") + " 표" }, [
+      el("table", { class: "detail-table" + (cls ? " " + cls : "") }, [
+        el("thead", {}, [el("tr", {}, headers.map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+        el("tbody", {}, rows.map(function (cells) { return el("tr", {}, cells.map(function (c) { return el("td", {}, [c == null ? document.createTextNode("-") : typeof c === "string" ? document.createTextNode(c) : c]); })); }))
+      ])
+    ]);
+  }
+  function detailShell(content, backText, back, onRefresh) {
+    content.textContent = "";
+    var body = el("div", { class: "detail-body" }, [el("p", { class: "sub", role: "status", text: "불러오는 중…" })]);
+    content.appendChild(el("div", { class: "list-toolbar detail-toolbar" }, [
+      el("button", { type: "button", class: "ghost small", text: "← " + backText, onclick: back }),
+      el("button", { type: "button", class: "ghost small", text: "새로고침", onclick: onRefresh })
+    ]));
+    content.appendChild(body);
+    return body;
+  }
+
+  // 회원 한 명. 메모 통신 오류와 화면 이동 뒤 완료를 격리한다. (Updated: 2026-12-10, TASK-211)
+  async function renderMemberDetail(content, memberId, back, notice) {
+    var current = ++detailRequest;
+    var again = function (msg) { renderMemberDetail(content, memberId, back, msg); };
+    var body = detailShell(content, "목록으로", back, function () { again(); });
+    var result;
+    try { result = await sb.rpc("admin_get_member_detail", { p_member_id: memberId }); } catch (error) { result = { error: error }; }
+    if (!body.isConnected || current !== detailRequest) return;
+    body.textContent = "";
+    if (result.error || !result.data || !result.data.member) {
+      body.appendChild(message(detailError(result.error, "회원 상세")));
+      body.appendChild(el("button", { type: "button", class: "ghost small", text: "다시 불러오기", onclick: function () { again(); } }));
+      return;
+    }
+    var d = result.data, m = d.member, setting = d.notification_setting, push = d.push_30d || {};
+    if (notice) body.appendChild(message(notice, true));
+    var providers = (m.providers || []).map(function (p) { return PROVIDERS[p] || p; }).join(", ") || "-";
+    var chips = [];
+    if (d.suspension) chips.push(el("span", { class: "chip hidden", text: d.suspension.kind === "permanent" ? "영구 정지" : "정지 ~" + dayLabel(d.suspension.until) }));
+    if (m.deletion_requested_at) chips.push(el("span", { class: "chip warn", text: "탈퇴 신청 " + dayLabel(m.deletion_requested_at) }));
+    if (m.is_reviewer) chips.push(el("span", { class: "chip soon", text: "심사 계정" }));
+    if (!chips.length) chips.push(el("span", { class: "chip live", text: "정상" }));
+    body.appendChild(el("section", { class: "card detail-head" }, [
+      el("div", { class: "detail-title" }, [el("h2", { text: m.name || "이름 없음" }), m.nickname ? el("span", { class: "sub", text: m.nickname }) : null, el("span", { class: "row" }, chips)]),
+      infoList([["가입일", dayLabel(m.created_at)], ["로그인 방식", providers], ["마지막 앱 접속", m.last_active_at ? kstLabel(m.last_active_at) + " (" + agoText(m.last_active_at) + ")" : "기록 없음"],
+        ["마지막 로그인", m.last_sign_in_at ? kstLabel(m.last_sign_in_at) : "-"]])
+    ]));
+
+    // 문의 대응 때 먼저 볼 점. 서버 숫자만으로 판단하고 추측은 적지 않는다.
+    var checks = [];
+    if (!(d.devices || []).length) checks.push(["warn", "등록된 푸시 기기가 없어요. 회원에게 앱 로그인 상태와 휴대폰 알림 권한을 확인하도록 안내해 주세요."]);
+    if (setting && setting.push_enabled === false) checks.push(["warn", "앱 설정에서 푸시 알림을 꺼 두었어요."]);
+    if (setting && (setting.disabled_categories || []).length) checks.push(["info", "꺼 둔 알림 분류가 " + setting.disabled_categories.length + "개 있어요."]);
+    if (d.muted_count > 0) checks.push(["info", "알림을 끈 동호회·레슨방이 " + d.muted_count + "곳 있어요."]);
+    if (push.failed > 0) checks.push(["warn", "최근 30일 푸시 실패가 " + push.failed + "건 있어요. 시스템 > 오류 기록에서 이유를 확인하세요."]);
+    if (push.waiting > 0) checks.push(["warn", "아직 보내지 못한 푸시가 " + push.waiting + "건 있어요."]);
+    if (d.suspension) checks.push(["warn", "정지 중이라 앱 사용이 막혀 있어요. 사유: " + (d.suspension.reason || "-")]);
+    if (m.deletion_requested_at) checks.push(["warn", "탈퇴를 신청한 상태예요. 7일 유예가 끝나면 계정이 지워져요."]);
+    if (d.reports && d.reports.pending_against > 0) checks.push(["warn", "이 회원 또는 이 회원의 글에 대한 처리 대기 신고가 " + d.reports.pending_against + "건 있어요."]);
+    var checkPanel = el("section", { class: "card dashboard-panel" }, [panelHeading("먼저 확인할 점", "서버에 남은 숫자로만 판단해요.")]);
+    if (!checks.length) checkPanel.appendChild(el("p", { class: "sub", text: "눈에 띄는 문제가 없어요." }));
+    else checkPanel.appendChild(el("ul", { class: "detail-checks" }, checks.map(function (c) { return el("li", { class: c[0] }, [c[1]]); })));
+    body.appendChild(checkPanel);
+
+    var devices = el("section", { class: "card dashboard-panel" }, [panelHeading("기기·앱 버전", "기기 토큰은 표시하지 않아요.")]);
+    devices.appendChild((d.devices || []).length ? simpleTable(["기기", "앱 버전", "마지막 확인"], d.devices.map(function (x) {
+      return [x.platform === "ios" ? "아이폰" : x.platform === "android" ? "안드로이드" : (x.platform || "-"), (x.app_version || "-") + (x.build_number ? " (" + x.build_number + ")" : ""), x.last_seen_at ? kstLabel(x.last_seen_at) : "-"];
+    })) : el("p", { class: "sub", text: "등록된 기기가 없어요." }));
+    var clubs = el("section", { class: "card dashboard-panel" }, [panelHeading("동호회", "동호회 이름을 누르면 동호회 상세로 가요.")]);
+    clubs.appendChild((d.clubs || []).length ? simpleTable(["동호회", "역할", "상태", "가입일", "마지막 방문"], d.clubs.map(function (c) {
+      return [el("button", { type: "button", class: "link-button", text: c.club_name, onclick: function () { renderClubDetail(content, c.club_id, function () { renderMemberDetail(content, memberId, back); }); } }),
+        c.officer_title === "회장" ? "회장" : c.role === "operator" ? "운영진" + (c.officer_title ? " · " + c.officer_title : "") : "회원",
+        MEMBER_STATUS[c.status] || c.status, dayLabel(c.joined_at || c.requested_at), c.last_visit_at ? kstLabel(c.last_visit_at) : "-"];
+    })) : el("p", { class: "sub", text: "소속된 동호회가 없어요." }));
+    body.appendChild(el("div", { class: "dashboard-grid detail-grid" }, [devices, clubs]));
+
+    var notif = el("section", { class: "card dashboard-panel" }, [panelHeading("알림", "최근 20건이에요. 발송 요청 성공은 실제 기기 도착·열람을 뜻하지 않아요. '안 보냄'은 설정으로 끈 알림이거나 받을 기기가 없을 때예요.")]);
+    notif.appendChild(infoList([
+      ["푸시 설정", setting ? (setting.push_enabled === false ? "꺼짐" : "켜짐") + " · 꺼 둔 분류 " + (setting.disabled_categories || []).length + "개 · 꺼 둔 종류 " + (setting.disabled_kinds || []).length + "개" : "설정 기록 없음(기본값: 켜짐)"],
+      ["마케팅 수신", setting && setting.marketing_consent ? "동의" : "미동의"],
+      ["최근 30일", "알림 " + (push.total || 0) + "건 · 발송 요청 성공 " + (push.sent || 0) + " · 실패 " + (push.failed || 0) + " · 안 보냄 " + (push.skipped || 0) + " · 대기 " + (push.waiting || 0)]
+    ]));
+    notif.appendChild((d.notifications || []).length ? simpleTable(["시각", "종류", "제목", "푸시", "읽음"], d.notifications.map(function (n) {
+      var st = PUSH_STATUS[n.push_status] || [n.push_status || "-", ""];
+      return [kstLabel(n.created_at), n.label || n.kind, n.title || "-", el("span", { class: "chip " + st[1], text: st[0] + (n.push_status === "failed" && n.push_attempts ? " · " + n.push_attempts + "회 시도" : "") }), n.opened_at ? "열어봄" : n.read_at ? "확인" : "-"];
+    }), "detail-notifications") : el("p", { class: "sub", text: "받은 알림이 없어요." }));
+    body.appendChild(notif);
+
+    var activity = el("section", { class: "card dashboard-panel" }, [panelHeading("활동", "지워진 글·경기는 세지 않아요.")]);
+    activity.appendChild(simpleTable(["항목", "최근 30일", "전체"], ACTIVITY_LABELS.map(function (a) {
+      var v = (d.activity || {})[a[0]] || {}; return [a[1], String(v.d30 || 0), String(v.all || 0)];
+    })));
+    var safety = el("section", { class: "card dashboard-panel" }, [panelHeading("신고·정지")]);
+    var reports = d.reports || {};
+    safety.appendChild(infoList([["이 회원이 한 신고", (reports.by_member || 0) + "건"], ["이 회원이 신고된 것", (reports.against_member || 0) + "건"],
+      ["이 회원의 글·댓글이 신고된 것", (reports.against_content || 0) + "건"], ["처리 대기", (reports.pending_against || 0) + "건"]]));
+    var safetyBox = el("div");
+    safety.appendChild(el("div", { class: "row" }, [el("button", { type: "button", class: "ghost small", text: d.suspension ? "정지 해제" : "정지", onclick: function () {
+      safetyBox.textContent = ""; safetyBox.appendChild(suspensionPanel(m.id, m.name, d.suspension ? { kind: d.suspension.kind, until: d.suspension.until, reason: d.suspension.reason } : null, function () { updateBadges(); again(d.suspension ? "정지를 해제했어요." : "정지했어요."); }));
+    } }), (reports.pending_against > 0) ? el("button", { type: "button", class: "ghost small", text: "신고 메뉴로", onclick: function () { renderApp("reports"); } }) : null]));
+    safety.appendChild(safetyBox);
+    body.appendChild(el("div", { class: "dashboard-grid detail-grid" }, [activity, safety]));
+
+    // 메모 목록만 갱신해 미저장 입력을 보존한다. 저장 중 다른 화면을 열었으면 완료 응답을 반영하지 않는다. (Updated: 2026-12-10)
+    var notes = el("section", { class: "card dashboard-panel" }, [panelHeading("내부 메모", "관리자만 봐요. 회원 계정이 지워지면 메모도 지워져요.")]);
+    var noteList = el("div", { class: "detail-notes" });
+    var noteBusy = false;
+    function drawNotes() {
+      noteList.textContent = "";
+      (d.notes || []).forEach(function (n) {
+        noteList.appendChild(el("article", { class: "detail-note" }, [
+          el("div", { class: "row" }, [el("span", { class: "sub", text: kstLabel(n.created_at) }), el("button", { type: "button", class: "text-button", text: "삭제", "aria-label": kstLabel(n.created_at) + " 메모 삭제", onclick: async function (event) {
+            var button = event.currentTarget;
+            if (noteBusy) return;
+            if (!window.confirm("이 메모를 지울까요?")) return;
+            setNoteBusy(true);
+            var r;
+            try { r = await sb.rpc("admin_delete_member_note", { p_note_id: n.id }); } catch (error) { r = { error: error }; }
+            if (!body.isConnected || current !== detailRequest) return;
+            setNoteBusy(false); noteFeedback.textContent = "";
+            if (r.error) { noteFeedback.appendChild(message(detailError(r.error, "메모"))); return; }
+            d.notes = (d.notes || []).filter(function (note) { return note.id !== n.id; });
+            drawNotes(); noteFeedback.appendChild(message("메모를 지웠어요.", true));
+          } })]),
+          el("p", { text: n.body })
+        ]));
+      });
+      if (!(d.notes || []).length) noteList.appendChild(el("p", { class: "sub", text: "아직 메모가 없어요." }));
+    }
+    var noteInput = el("textarea", { maxlength: "1000", "aria-label": "새 메모", placeholder: "예: 12/10 알림이 안 온다고 DM — 앱 버전이 낮아 업데이트 안내함" });
+    var noteFeedback = el("div");
+    var addNote = el("button", { type: "button", class: "small", text: "메모 추가", onclick: async function () {
+      if (noteBusy) return;
+      if (!noteInput.value.trim()) { noteFeedback.textContent = ""; noteFeedback.appendChild(message("메모 내용을 입력해 주세요.")); return; }
+      var draft = noteInput.value;
+      setNoteBusy(true);
+      var r;
+      try { r = await sb.rpc("admin_add_member_note", { p_member_id: memberId, p_body: draft }); } catch (error) { r = { error: error }; }
+      if (!body.isConnected || current !== detailRequest) return;
+      setNoteBusy(false);
+      if (r.error) { noteFeedback.textContent = ""; noteFeedback.appendChild(message(detailError(r.error, "메모"))); return; }
+      d.notes = [r.data].concat(d.notes || []); drawNotes();
+      if (noteInput.value === draft) noteInput.value = "";
+      noteFeedback.textContent = ""; noteFeedback.appendChild(message("메모를 남겼어요.", true));
+    } });
+    function setNoteBusy(busy) {
+      noteBusy = busy; addNote.disabled = busy; noteInput.readOnly = busy;
+      Array.prototype.forEach.call(noteList.querySelectorAll("button"), function (button) { button.disabled = busy; });
+    }
+    drawNotes();
+    [noteList, noteInput, noteFeedback, el("div", { class: "row", style: "margin-top:10px" }, [addNote])].forEach(function (n) { notes.appendChild(n); });
+    body.appendChild(notes);
+  }
+
+  // 동호회 하나. 역할 변경 전 구성 확인·사유 입력과 목록 검색/페이지를 유지한다. (Updated: 2026-12-10, TASK-211)
+  async function renderClubDetail(content, clubId, back, notice, listState) {
+    listState = listState || { query: "", kind: "all", page: 0 };
+    var current = ++detailRequest;
+    var again = function (msg) { renderClubDetail(content, clubId, back, msg, listState); };
+    var body = detailShell(content, "목록으로", back, function () { again(); });
+    var result;
+    try { result = await sb.rpc("admin_get_club_detail", { p_club_id: clubId }); } catch (error) { result = { error: error }; }
+    if (!body.isConnected || current !== detailRequest) return;
+    body.textContent = "";
+    if (result.error || !result.data || !result.data.club) {
+      body.appendChild(message(detailError(result.error, "동호회 상세")));
+      body.appendChild(el("button", { type: "button", class: "ghost small", text: "다시 불러오기", onclick: function () { again(); } }));
+      return;
+    }
+    var d = result.data, c = d.club, counts = d.counts || {}, act = d.activity || {}, members = d.members || [];
+    if (notice) body.appendChild(message(notice, true));
+    var president = members.find(function (x) { return x.officer_title === "회장"; });
+    var operators = members.filter(function (x) { return x.role === "operator"; });
+    var chips = [el("span", { class: "chip " + (c.hidden_reason ? "hidden" : c.is_public ? "live" : ""), text: c.hidden_reason ? "숨김" : c.is_public ? "공개" : "비공개" }),
+      el("span", { class: "chip", text: c.join_approval_required ? "가입 승인 필요" : "자동 가입" })];
+    if (c.is_reviewer_club) chips.push(el("span", { class: "chip soon", text: "심사 동호회" }));
+    body.appendChild(el("section", { class: "card detail-head" }, [
+      el("div", { class: "detail-title" }, [el("h2", { text: c.name }), el("span", { class: "sub", text: [c.region, c.activity_location_name].filter(Boolean).join(" · ") || "-" }), el("span", { class: "row" }, chips)]),
+      infoList([["만든 날", dayLabel(c.created_at)],
+        ["만든 사람", c.creator_id ? el("button", { type: "button", class: "link-button", text: c.creator_name || "탈퇴한 회원", disabled: !c.creator_name, onclick: function () { renderMemberDetail(content, c.creator_id, function () { renderClubDetail(content, clubId, back); }); } }) : "-"],
+        ["회원", "앱 회원 " + (counts.active_app || 0) + "명 · 미가입 " + (counts.active_offline || 0) + "명 · 가입 대기 " + (counts.pending || 0) + "명 · 나간 회원 " + (counts.gone || 0) + "명"],
+        ["최근 30일", "글 " + (act.posts_30d || 0) + " · 경기 " + (act.matches_30d || 0) + " · 새 가입 " + (act.joins_30d || 0)],
+        ["마지막 활동", "방문 " + (act.last_visit_at ? kstLabel(act.last_visit_at) : "-") + " · 글 " + (act.last_post_at ? dayLabel(act.last_post_at) : "-") + " · 경기 " + (act.last_match_at ? dayLabel(act.last_match_at) : "-")]]),
+      c.hidden_reason ? el("p", { class: "sub", text: "숨김 사유: " + c.hidden_reason }) : null
+    ]));
+
+    var warnings = [];
+    if (!president) warnings.push("회장이 없어요. 아래 회원 목록에서 회장을 정할 수 있어요.");
+    else if (!president.member_id) warnings.push("회장(" + president.name + ")이 앱 계정이 없는 회원이에요.");
+    else if (!president.last_active_at) warnings.push("회장(" + president.name + ")의 앱 접속 기록이 없어요.");
+    else if (daysAgo(president.last_active_at) > 30) warnings.push("회장(" + president.name + ")이 30일 넘게 앱을 열지 않았어요.");
+    if (!operators.some(function (x) { return x.member_id; })) warnings.push("앱 계정이 있는 운영진이 없어요. 가입 승인·회비 관리 같은 운영진 기능을 아무도 쓸 수 없어요.");
+    if (warnings.length) body.appendChild(el("section", { class: "card dashboard-panel" }, [panelHeading("확인이 필요해요"), el("ul", { class: "detail-checks" }, warnings.map(function (w) { return el("li", { class: "warn" }, [w]); }))]));
+
+    var feedback = el("div", { class: "role-confirm-holder" }), roleBusy = false, roleStale = false;
+    // 조회한 대상과 운영진의 역할 구성을 서버와 같은 ID순으로 만든다. (Created: 2026-12-10)
+    function roleState(x) {
+      function state(member) { return { club_member_id: member.club_member_id, member_id: member.member_id, role: member.role, officer_title: member.officer_title || null }; }
+      return { target: state(x), operators: members.filter(function (member) { return member.role === "operator" || member.officer_title === "회장"; })
+        .slice().sort(function (a, b) { return a.club_member_id < b.club_member_id ? -1 : a.club_member_id > b.club_member_id ? 1 : 0; }).map(state) };
+    }
+    // 변경 전후·대상 식별 정보·내부 사유를 확인한 뒤 적용한다. (Created: 2026-12-10)
+    function changeRole(x, action) {
+      if (roleBusy || roleStale) return;
+      feedback.textContent = "";
+      var targetRole = action === "make_president" ? "회장" : action === "make_operator" ? "운영진" : "회원";
+      var panel = el("section", { class: "role-confirm", "aria-label": "운영진 변경 확인" }, [panelHeading("운영진 변경 확인", "변경 내용을 확인하고 내부 사유를 남겨 주세요. 사유는 회원에게 보이지 않아요.")]);
+      panel.appendChild(infoList([["동호회", c.name], ["대상", x.name + " · 가입 " + dayLabel(x.joined_at)], ["회원 식별 번호", x.member_id], ["역할", roleText(x) + " → " + targetRole]]));
+      if (action === "make_president" && president) panel.appendChild(el("p", { class: "sub", text: "지금 회장 " + president.name + " 님은 운영진으로 남아요." }));
+      panel.appendChild(el("p", { class: "sub", text: "회원에게 알림은 가지 않아요. 변경했다고 따로 답변해 주세요. 앱에는 동호회 화면에 다시 들어올 때 반영돼요." }));
+      var reason = el("textarea", { maxlength: "500", "aria-label": "운영진 변경 사유", placeholder: "예: 기존 회장과 신규 회장의 요청을 확인하고 위임 처리" });
+      var resultBox = el("div");
+      var cancel = el("button", { type: "button", class: "ghost small", text: "변경 취소", onclick: function () { if (!roleBusy) feedback.textContent = ""; } });
+      var apply = el("button", { type: "button", class: "small", text: "변경 적용", onclick: async function () {
+        if (roleBusy) return;
+        resultBox.textContent = "";
+        if (!reason.value.trim() || Array.from(reason.value.trim()).length > 500) { resultBox.appendChild(message("변경 사유를 1~500자로 입력해 주세요.")); reason.focus(); return; }
+        roleBusy = true; apply.disabled = true; cancel.disabled = true; reason.readOnly = true;
+        Array.prototype.forEach.call(body.querySelectorAll(".role-action"), function (button) { button.disabled = true; });
+        var response;
+        try { response = await sb.rpc("admin_set_club_role_checked", { p_club_member_id: x.club_member_id, p_action: action, p_expected_state: roleState(x), p_reason: reason.value.trim() }); }
+        catch (error) { response = { error: error }; }
+        if (!body.isConnected || current !== detailRequest) return;
+        roleBusy = false; cancel.disabled = false; reason.readOnly = false;
+        if (response.error) {
+          var stale = response.error.hint === "stale_state";
+          roleStale = stale;
+          apply.disabled = stale;
+          Array.prototype.forEach.call(body.querySelectorAll(".role-action"), function (button) { button.disabled = stale; });
+          resultBox.appendChild(message(ROLE_ERRORS[response.error.hint] || detailError(response.error, "운영진 변경 확인")));
+          if (stale) resultBox.appendChild(el("button", { type: "button", class: "ghost small", text: "현재 역할 새로 불러오기", onclick: function () { again(); } }));
+          return;
+        }
+        again(x.name + " 님을 " + { make_president: "회장으로 정했어요.", make_operator: "운영진으로 정했어요.", make_member: "운영진에서 해제했어요." }[action]);
+      } });
+      [el("label", { text: "변경 사유(필수 · 500자 이내)" }), reason, resultBox, el("div", { class: "row" }, [apply, cancel])].forEach(function (node) { panel.appendChild(node); });
+      feedback.appendChild(panel); panel.scrollIntoView({ block: "nearest" }); reason.focus();
+    }
+    function roleText(x) { return x.officer_title === "회장" ? "회장" : x.role === "operator" ? "운영진" + (x.officer_title ? " · " + x.officer_title : "") : "회원"; }
+    function roleButtons(x) {
+      if (!x.member_id) return el("span", { class: "chip", text: "미가입 회원" });
+      var buttons = [];
+      if (x.officer_title !== "회장") buttons.push(el("button", { type: "button", class: "ghost small role-action", text: "회장으로", onclick: function () { changeRole(x, "make_president"); } }));
+      if (x.role !== "operator") buttons.push(el("button", { type: "button", class: "ghost small role-action", text: "운영진으로", onclick: function () { changeRole(x, "make_operator"); } }));
+      else if (x.officer_title !== "회장") buttons.push(el("button", { type: "button", class: "ghost small role-action", text: "운영진 해제", onclick: function () { changeRole(x, "make_member"); } }));
+      buttons.push(el("button", { type: "button", class: "ghost small", text: "회원 상세", onclick: function () { renderMemberDetail(content, x.member_id, function () { again(); }); } }));
+      return el("div", { class: "row list-actions" }, buttons);
+    }
+    function memberRow(x) {
+      return [el("b", { text: x.name || "-" }), roleText(x), dayLabel(x.joined_at), x.last_visit_at ? kstLabel(x.last_visit_at) : "-", x.member_id ? agoText(x.last_active_at) : "-", roleButtons(x)];
+    }
+    var headers = ["이름", "역할", "가입일", "동호회 마지막 방문", "앱 접속", ""];
+    var opsPanel = el("section", { class: "card dashboard-panel" }, [panelHeading("회장·운영진", "회장은 한 명이에요. 새 회장을 정하면 지금 회장은 운영진으로 남아요.")]);
+    opsPanel.appendChild(operators.length ? simpleTable(headers, operators.map(memberRow), "club-member-table") : el("p", { class: "sub", text: "운영진이 없어요." }));
+    opsPanel.appendChild(feedback);
+    body.appendChild(opsPanel);
+
+    var others = members.filter(function (x) { return x.role !== "operator"; });
+    var listPanel = el("section", { class: "card dashboard-panel" }, [panelHeading("회원 " + others.length + "명", "운영진을 뺀 현재 회원이에요. 이름과 앱 가입 여부로 찾고 50명씩 볼 수 있어요.")]);
+    var filter = el("input", { type: "search", "aria-label": "회원 이름으로 찾기", placeholder: "이름으로 찾기", maxlength: "20" });
+    filter.value = listState.query;
+    var kind = el("select", { "aria-label": "회원 앱 가입 여부" }, [["all", "전체 회원"], ["app", "앱 가입 회원"], ["offline", "미가입 회원"]].map(function (item) { return el("option", { value: item[0], selected: item[0] === listState.kind, text: item[1] }); }));
+    var countText = el("span", { class: "sub", role: "status" });
+    var previous = el("button", { type: "button", class: "ghost small", text: "이전", "aria-label": "동호회 회원 이전 페이지", onclick: function () { if (roleBusy) return; listState.page--; drawList(); } });
+    var next = el("button", { type: "button", class: "ghost small", text: "다음", "aria-label": "동호회 회원 다음 페이지", onclick: function () { if (roleBusy) return; listState.page++; drawList(); } });
+    var listBox = el("div");
+    // 50명씩 끝까지 표시하고 상세 왕복·새로고침에도 조회 위치를 유지한다. (Updated: 2026-12-10)
+    function drawList() {
+      var q = listState.query.trim().toLocaleLowerCase("ko-KR");
+      var shown = others.filter(function (x) { return (!q || String(x.name || "").toLocaleLowerCase("ko-KR").indexOf(q) >= 0) && (listState.kind === "all" || (listState.kind === "app" ? !!x.member_id : !x.member_id)); });
+      listState.page = Math.max(0, Math.min(listState.page, Math.ceil(shown.length / 50) - 1));
+      var offset = listState.page * 50;
+      listBox.textContent = "";
+      listBox.appendChild(shown.length ? simpleTable(headers, shown.slice(offset, offset + 50).map(memberRow), "club-member-table") : el("p", { class: "sub", text: q || listState.kind !== "all" ? "찾는 회원이 없어요." : "운영진 말고는 회원이 없어요." }));
+      countText.textContent = (shown.length ? offset + 1 : 0) + "–" + Math.min(offset + 50, shown.length) + " / 검색 결과 " + shown.length + "명";
+      previous.disabled = listState.page === 0; next.disabled = offset + 50 >= shown.length;
+      if (roleBusy || roleStale) Array.prototype.forEach.call(listBox.querySelectorAll(".role-action"), function (button) { button.disabled = true; });
+    }
+    filter.addEventListener("input", function () { listState.query = filter.value; listState.page = 0; drawList(); });
+    kind.addEventListener("change", function () { listState.kind = kind.value; listState.page = 0; drawList(); });
+    listPanel.appendChild(el("div", { class: "list-toolbar detail-filter" }, [el("div", { class: "search-field" }, [icon("members"), filter]), kind]));
+    listPanel.appendChild(listBox);
+    listPanel.appendChild(el("div", { class: "pagination" }, [countText, el("div", { class: "row" }, [previous, next])]));
+    drawList();
+    body.appendChild(listPanel);
+
+    var log = el("section", { class: "card dashboard-panel" }, [panelHeading("관리자 운영진 변경 기록", "관리 페이지에서 바꾼 것만 남아요(앱에서 운영진이 바꾼 것은 없어요).")]);
+    log.appendChild((d.role_log || []).length ? simpleTable(["시각", "회원", "변경", "이전 → 이후", "내부 사유"], d.role_log.map(function (l) {
+      var action = String(l.action || "").replace("club_role:", "");
+      var before = roleText({ role: l.from_role, officer_title: l.from_title });
+      var after = l.to_role ? roleText({ role: l.to_role, officer_title: l.to_title }) : { make_president: "회장", make_operator: "운영진", make_member: "회원" }[action] || "미기록";
+      return [kstLabel(l.created_at), l.target_name || "(정보 없음)", ROLE_ACTIONS[action] || action, before + " → " + after, l.reason || "미기록"];
+    })) : el("p", { class: "sub", text: "아직 관리자가 바꾼 기록이 없어요." }));
+    body.appendChild(log);
   }
 
   // ---- 시작: 이미 로그인된 탭이면 2단계 인증 상태부터 확인한다.
